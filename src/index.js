@@ -9,6 +9,7 @@ import {
 import { reserveAIUsage } from "./ai-quota-reservation.js";
 import { createAuthRateLimiter, clientIpKey } from "./auth-rate-limiter.js";
 import { handleAiChatAdmission } from "./ai-chat-admission.js";
+import { assistantTimeoutResponse } from "./assistant-timing.js";
 import { isX20RequestId, registerX20Attempt, startX20Action, finishX20Attempt } from "./x20-ledger.js";
 import { readAssistantUsage, startAssistantOperation, finishAssistantOperation } from "./assistant-quota.js";
 import { ASSISTANT_TOPUP_PACKS, readAssistantTopUpBalance, reserveAssistantTopUpCredit, finishAssistantTopUpCredit, grantAssistantTopUpPurchase, reconcileAssistantTopUpFinancialEvent, validateAssistantTopUpCheckoutPayment } from "./assistant-topup.js";
@@ -4782,6 +4783,7 @@ QUALITY RULES:
                       ].includes(adapted.reason) ? adapted.reason : "unknown";
                       const unavailable = new Error("Workers AI unavailable");
                       unavailable.name = timedOut ? "HEGEVA_AI_TIMEOUT" : "HEGEVA_PROVIDER_UNAVAILABLE";
+                      unavailable.creditsRefunded = settlement.quotaSettlementState === "refunded" || settlement.creditsRefunded === true;
                       throw unavailable;
                     }
                     return { response: adapted.response };
@@ -4936,6 +4938,11 @@ QUALITY RULES:
           phase: assistantPhase,
           ...(assistantProviderReason ? { providerReason: assistantProviderReason } : {}),
         });
+
+        if (!isX20Action) {
+          const timeoutResponse = assistantTimeoutResponse(error, assistantOperationId);
+          if (timeoutResponse) return timeoutResponse;
+        }
 
         return Response.json(
           {

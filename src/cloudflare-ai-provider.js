@@ -1,5 +1,6 @@
 ﻿// Provider-neutral Workers AI boundary. Disabled unless every gate is
 // explicitly configured; this module never falls back to another provider.
+import { ADVANCED_ASSISTANT_TIMING } from "./assistant-timing.js"
 export const WORKERS_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast"
 const encoder = new TextEncoder()
 const ASSISTANT_SYSTEM_PROMPT = [
@@ -392,7 +393,7 @@ export async function invokeAssistantWorkersAiText(env, projection, { tier, sign
     timeoutId = setTimeout(() => {
       controller.abort()
       reject(timeoutError)
-    }, config.timeoutMs)
+    }, tier?.id === "advanced" ? ADVANCED_ASSISTANT_TIMING.providerMs : config.timeoutMs)
   })
   try {
     const { model, ...input } = bounded.request
