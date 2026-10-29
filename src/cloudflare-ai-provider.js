@@ -139,8 +139,9 @@ export function boundAssistantProviderPayload(tier, projection) {
     { role: "user", content: projection.prompt.trim() },
   ]
   if (!messages[1].content) return { ok: false, reason: "invalid-projection" }
+<<<<<<< HEAD
   const makePayload = () => tier.id === "advanced"
-    ? { input: messages, max_output_tokens: tier.maxOutputTokens, reasoning: { effort: "low" }, temperature: 0.2, stream: false }
+    ? { input: messages, max_output_tokens: tier.maxOutputTokens, reasoning: { effort: "low" }, temperature: 1, top_p: 1, stream: false }
     : { messages, max_tokens: tier.maxOutputTokens, temperature: 0.2, stream: false }
   const serializedInput = () => JSON.stringify(tier.id === "advanced" ? makePayload() : { messages, max_tokens: tier.maxOutputTokens })
   let inputTokens = encoder.encode(serializedInput()).byteLength
