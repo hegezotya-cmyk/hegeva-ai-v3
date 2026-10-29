@@ -142,8 +142,9 @@ export function boundAssistantProviderPayload(tier, projection) {
     ? X10_STUDIO_SYSTEM_PROMPT
     : `${ASSISTANT_SYSTEM_PROMPT} ${projection.locale === "hu" ? HUNGARIAN_INVOICE_GUIDANCE : INVOICE_GUIDANCE}`
   const messages = [
-    { role: "system", content: `${systemPrompt} ${languagePolicy}${workspacePolicy ? `\n\n${workspacePolicy}` : ""}` },
-    { role: "system", content: `${ASSISTANT_SYSTEM_PROMPT} ${languagePolicy}${tier.id === "advanced" ? ` ${ADVANCED_BUSINESS_GUIDANCE}` : ""}` },
+    { role: tier.id === "advanced" ? "developer" : "system", content: `${systemPrompt} ${languagePolicy}${tier.id === "advanced" ? ` ${ADVANCED_BUSINESS_GUIDANCE}` : ""}${workspacePolicy ? `
+
+${workspacePolicy}` : ""}` },
     { role: "user", content: projection.prompt.trim() },
   ]
   if (!messages[1].content) return { ok: false, reason: "invalid-projection" }
