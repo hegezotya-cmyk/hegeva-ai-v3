@@ -4747,7 +4747,7 @@ QUALITY RULES:
                   const startedAt = Date.now();
                   let adapted = null;
                   try {
-                    const projection = buildWorkersAiProjection({ operation: "assistant", locale: body.language || "en", prompt: admittedMessage, workspaceContext: businessContext, appStudioProfile: isX10StudioProfile ? body.appStudioProfile : undefined });
+                    const projection = buildWorkersAiProjection({ operation: "assistant", locale: body.language || "en", prompt: admittedMessage, workspaceContext: businessContext, appStudioProfile: isX10StudioProfile ? body.appStudioProfile : undefined, history: admittedHistory, businessContext });
                     adapted = await invokeAssistantWorkersAiText(env, projection, { tier });
                     assistantPhase = "assistant_settlement";
                     if (dailyReservation && !assistantDailySettlementAttempted) {
@@ -4939,7 +4939,7 @@ QUALITY RULES:
           ...(assistantProviderReason ? { providerReason: assistantProviderReason } : {}),
         });
 
-        if (!isX20Action) {
+        if (!isX20ActionForError) {
           const timeoutResponse = assistantRefundedFailureResponse(error, assistantOperationId);
           if (timeoutResponse) return timeoutResponse;
         }
