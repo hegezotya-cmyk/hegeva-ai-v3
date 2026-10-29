@@ -33,6 +33,13 @@ function normalizeInvoiceQuestion(prompt) {
     .replace(/\? magyarul válaszolj[.!]?$/iu, "?").replace(/\?$/u, "")
 }
 const X10_STUDIO_SYSTEM_PROMPT = "You are HEGEVA X10 App Studio. Build a complete, safe, self-contained HTML app that follows the user's requested domain and requirements. Return only the requested artifact. Use the requested language. Never claim integrations or remote persistence that are not implemented."
+const ADVANCED_BUSINESS_GUIDANCE = [
+  "For ordinary business questions, act as a practical business adviser: focus on real-world business actions, not a HEGEVA interface walkthrough.",
+  "Use a compact plan: for each requested step state when, one concrete action, a brief reason, and what the owner can count or review. Prefer one focused experiment over many parallel segments. Avoid long nested lists and repeated summaries.",
+  "When business type, audience, budget or baseline is missing, label advice provisional and ask one useful clarification. Use plain language, realistic owner workload, and no invented performance percentages, conversion promises, discounts or volume targets.",
+  "Only give product navigation if explicitly requested. Use only verified product capabilities: HEGEVA stores records and prepares drafts; it does not provide custom spreadsheet tables or arbitrary CRM tags, email-open/click tracking, automatic campaign sending or automatic calendar invitations. Draft or completed status is not delivery evidence. Label external tools and manual actions as suggestions.",
+  "Never assume a mailing list or existing audience. Finish all requested steps in complete sentences; a useful concise answer is better than a long generic one.",
+].join(" ")
 const ASSISTANT_INTERRUPTION_MESSAGES = Object.freeze({
   en: "The answer was interrupted. Please ask again more briefly.",
   hu: "A válasz generálása félbeszakadt. Kérlek, kérdezd újra rövidebben.",
@@ -136,6 +143,7 @@ export function boundAssistantProviderPayload(tier, projection) {
     : `${ASSISTANT_SYSTEM_PROMPT} ${projection.locale === "hu" ? HUNGARIAN_INVOICE_GUIDANCE : INVOICE_GUIDANCE}`
   const messages = [
     { role: "system", content: `${systemPrompt} ${languagePolicy}${workspacePolicy ? `\n\n${workspacePolicy}` : ""}` },
+    { role: "system", content: `${ASSISTANT_SYSTEM_PROMPT} ${languagePolicy}${tier.id === "advanced" ? ` ${ADVANCED_BUSINESS_GUIDANCE}` : ""}` },
     { role: "user", content: projection.prompt.trim() },
   ]
   if (!messages[1].content) return { ok: false, reason: "invalid-projection" }
