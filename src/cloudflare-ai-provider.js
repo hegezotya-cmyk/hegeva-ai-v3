@@ -18,6 +18,7 @@ const ASSISTANT_LANGUAGE_POLICIES = Object.freeze({
 })
 // Match standalone product guidance only. Mixed requests may need workspace facts.
 const HUNGARIAN_INVOICE_DRAFT_HOW_TO = /^elfogadott,? crm-ügyfélhez kapcsolt ajánlatból hogyan készül számlapiszkozat(?: a hegeva-ban)?\?(?: magyarul válaszolj\.?)?$/iu
+const HUNGARIAN_INVOICE_DUE_DATE_QUESTION = /^mi a pontos fizetési határidő,? ha nincs megadva a kiállítás dátuma és a megállapodott fizetési feltétel\?(?: magyarul válaszolj\.?)?$/iu
 const X10_STUDIO_SYSTEM_PROMPT = "You are HEGEVA X10 App Studio. Build a complete, safe, self-contained HTML app that follows the user's requested domain and requirements. Return only the requested artifact. Use the requested language. Never claim integrations or remote persistence that are not implemented."
 const ASSISTANT_INTERRUPTION_MESSAGES = Object.freeze({
   en: "The answer was interrupted. Please ask again more briefly.",
@@ -357,6 +358,20 @@ export async function invokeAssistantWorkersAiText(env, projection, { tier, sign
   if (!config.enabled || config.globalKillSwitch || !env?.AI || typeof env.AI.run !== "function") return { ok: false, reason: "provider-disabled" }
   const bounded = boundAssistantProviderPayload(tier, projection)
   if (!bounded.ok) return { ok: false, reason: bounded.reason }
+  // Keep admission and credit settlement on the existing Standard path.
+  // Only standalone product questions qualify for reviewed static guidance.
+  if (tier.id === "standard" && projection.appStudioProfile !== "x10") {
+    const question = projection.prompt.trim().replace(/\s+/gu, " ").normalize("NFC")
+    let response
+    if (HUNGARIAN_INVOICE_DRAFT_HOW_TO.test(question)) {
+      response = "Az Invoices & quotes felületen nyisd meg az elfogadott, CRM-ügyfélhez kapcsolt ajánlatot, és kattints a Create invoice gombra. Ezzel számlapiszkozat készül automatikus kiküldés nélkül."
+    } else if (HUNGARIAN_INVOICE_DUE_DATE_QUESTION.test(question)) {
+      response = "Mi a számla kiállításának dátuma, és milyen fizetési feltételben állapodtatok meg?"
+    }
+    if (response) {
+      return { ok: true, response, metrics: { inputTokens: 0, outputTokens: 0, totalTokens: 0, neuronUsage: 0, durationMs: 0 } }
+    }
+  }
   const controller = new AbortController()
   const startedAt = Date.now()
   let timeoutId
