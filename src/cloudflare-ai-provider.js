@@ -7,8 +7,8 @@ const ASSISTANT_SYSTEM_PROMPT = [
   "Answer with concrete HEGEVA steps and follow the requested count. Ask a focused question when needed. Keep examples hypothetical. Never invent records, figures, features, prices, terms, results or name origins.",
   "For external effects, explain purpose and scope and require approval. Never claim completion. Disclose missing live data for current opportunities. Do not execute actions or call tools.",
 ].join(" ")
-const INVOICE_GUIDANCE = "On an accepted CRM-linked quote in Invoices & quotes, choose Create invoice to make a draft without sending it. For an unknown invoice due date, ask for the issue date and agreed payment terms."
-const HUNGARIAN_INVOICE_GUIDANCE = 'Az „Invoices & quotes” felületen nyisd meg az elfogadott, CRM-ügyfélhez kapcsolt ajánlatot, és kattints a „Create invoice” gombra. Ez számlapiszkozatot készít automatikus kiküldés nélkül. Hiányzó határidőnél kérd a kiállítás dátumát és a megállapodott fizetési feltételt.'
+const INVOICE_GUIDANCE = "Accepted CRM-linked quote: Invoices & quotes → Create invoice saves a draft. It never sends it. For a due date with missing inputs, ask the user directly for the issue date and agreed payment terms. Do not guess or substitute the sending date."
+const HUNGARIAN_INVOICE_GUIDANCE = "Nyisd meg az elfogadott, CRM-ügyfélhez kapcsolt ajánlatot: Invoices & quotes → Create invoice. Ez számlapiszkozatot készít automatikus kiküldés nélkül. Hiányzó adatoknál kérdezd közvetlenül: Mi a kiállítás dátuma és a megállapodott fizetési feltétel? Dátumot ne találj ki."
 const ASSISTANT_LANGUAGE_POLICIES = Object.freeze({
   en: "Respond in English.",
   hu: "Respond in Hungarian.",
@@ -16,6 +16,8 @@ const ASSISTANT_LANGUAGE_POLICIES = Object.freeze({
   fr: "Respond in French.",
   es: "Respond in Spanish.",
 })
+// Match standalone product guidance only. Mixed requests may need workspace facts.
+const HUNGARIAN_INVOICE_DRAFT_HOW_TO = /^elfogadott,? crm-ügyfélhez kapcsolt ajánlatból hogyan készül számlapiszkozat(?: a hegeva-ban)?\?(?: magyarul válaszolj\.?)?$/iu
 const X10_STUDIO_SYSTEM_PROMPT = "You are HEGEVA X10 App Studio. Build a complete, safe, self-contained HTML app that follows the user's requested domain and requirements. Return only the requested artifact. Use the requested language. Never claim integrations or remote persistence that are not implemented."
 const ASSISTANT_INTERRUPTION_MESSAGES = Object.freeze({
   en: "The answer was interrupted. Please ask again more briefly.",
@@ -229,13 +231,14 @@ export function buildWorkersAiProjection({ operation, locale, prompt, workspaceC
   const boundedPrompt = prompt.trim().slice(0, 8_000)
   if (!boundedPrompt || /(?:https?:\/\/|javascript:|<\/?[a-z]|\b(?:tool|deploy|execute)\b)/i.test(boundedPrompt)) return null
   const safeStudioProfile = operation === "assistant" && appStudioProfile === "x10" ? "x10" : undefined
+  const invoiceDraftHowTo = HUNGARIAN_INVOICE_DRAFT_HOW_TO.test(boundedPrompt)
   return {
     schemaVersion: "0.1",
     operation,
     locale,
     prompt: boundedPrompt,
     ...(safeStudioProfile ? { appStudioProfile: safeStudioProfile } : {}),
-    ...(!safeStudioProfile && operation === "assistant" && typeof workspaceContext === "string" && workspaceContext.trim()
+    ...(!safeStudioProfile && !invoiceDraftHowTo && operation === "assistant" && typeof workspaceContext === "string" && workspaceContext.trim()
       ? { workspaceContext: workspaceContext.trim().slice(0, 1_200) }
       : {}),
   }

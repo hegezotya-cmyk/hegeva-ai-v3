@@ -34,7 +34,7 @@ const invoicePayload = boundAssistantProviderPayload(tierResult.tier, buildWorke
 }))
 assert.equal(invoicePayload.ok, true)
 assert.match(invoicePayload.request.messages[0].content, /elfogadott, CRM-ügyfélhez kapcsolt ajánlatot.*Create invoice.*számlapiszkozatot készít automatikus kiküldés nélkül/)
-assert.match(invoicePayload.request.messages[0].content, /Omit them from how-to answers/)
+assert.ok(!invoicePayload.request.messages[0].content.includes(workspaceContext))
 assert.equal(invoicePayload.request.messages[1].content, invoiceQuestion)
 
 // The provider budget includes UTF-8 bytes for both policy and the full
@@ -51,9 +51,18 @@ for (const prompt of [
     workspaceContext: fullContext,
   }))
   assert.equal(result.ok, true, prompt)
-  assert.ok(result.request.messages[0].content.includes(fullContext))
+  assert.equal(result.request.messages[0].content.includes(fullContext), !prompt.startsWith("Elfogadott"))
+  assert.match(result.request.messages[0].content, /Mi a kiállítás dátuma és a megállapodott fizetési feltétel\?/u)
   assert.equal(result.request.messages[1].content, prompt)
 }
+
+const mixedInvoiceQuestion = buildWorkersAiProjection({
+  operation: "assistant",
+  locale: "hu",
+  prompt: `${invoiceQuestion} Hány nyitott számlám van?`,
+  workspaceContext,
+})
+assert.equal(mixedInvoiceQuestion.workspaceContext, workspaceContext)
 
 const noContext = boundAssistantProviderPayload(tierResult.tier, buildWorkersAiProjection({
   operation: "assistant",
