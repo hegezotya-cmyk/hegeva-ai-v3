@@ -77,6 +77,25 @@ test("Standard preserves its chat payload, response and token accounting", async
   assert.equal(result.response, answer)
   assert.equal(result.metrics.totalTokens, 30)
 })
+test("Standard returns reviewed Hungarian invoice guidance without invoking the model", async () => {
+  const draft = "Elfogadott, CRM-ügyfélhez kapcsolt ajánlatból hogyan készül számlapiszkozat a HEGEVA-ban? Magyarul válaszolj."
+  const due = "Mi a pontos fizetési határidő, ha nincs megadva a kiállítás dátuma és a megállapodott fizetési feltétel? Magyarul válaszolj."
+  let calls = 0
+  const env = envFor({ response: answer }, () => { calls++ })
+  for (const [prompt, expected] of [
+    [draft, /Create invoice.*számlapiszkozat készül automatikus kiküldés nélkül/],
+    [due, /^Mi a számla kiállításának dátuma, és milyen fizetési feltételben állapodtatok meg\?$/],
+  ]) {
+    const result = await invokeAssistantWorkersAiText(env, { ...projection, locale: "en", prompt }, { tier: standard })
+    assert.equal(result.ok, true)
+    assert.match(result.response, expected)
+    assert.equal(result.metrics.neuronUsage, 0)
+  }
+  assert.equal(calls, 0)
+  const mixed = await invokeAssistantWorkersAiText(env, { ...projection, prompt: draft + " Hány nyitott számlám van?" }, { tier: standard })
+  assert.equal(mixed.response, answer)
+  assert.equal(calls, 1)
+})
 test("Standard retains the previously admitted input boundary", () => {
   assert.equal(boundAssistantProviderPayload(standard, { ...projection, prompt: "a".repeat(365) }).ok, true)
 })
