@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { AppShell } from "@/components/app-shell"
 import { Hero } from "@/components/home/hero"
+import { Core3dPreview } from "@/components/home/core-3d-preview"
 import { ContactCta } from "@/components/home/contact-cta"
 import { FlagshipSections } from "@/components/home/flagship-sections"
 import { OutcomeLauncher } from "@/components/outcome-launcher"
@@ -40,6 +41,7 @@ export default function HomePage() {
       <main>
         <Hero />
         <OutcomeLauncher />
+        <Core3dPreview />
         <GrowthLoopPromo challengeEntry={HOMEPAGE_CHALLENGE_ENTRY} />
         <FlagshipSections />
         <ContactCta />
