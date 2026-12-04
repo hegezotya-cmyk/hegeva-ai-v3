@@ -53,6 +53,18 @@ for (const source of ["facebook", "linkedin"]) {
   assert.deepEqual(track(), campaign, "approved campaign labels must survive further navigation")
 }
 
+for (const campaign of ["after_hours_cantina", "the_callback"]) {
+  window.location.search = `?utm_source=organic_social&utm_medium=social&utm_campaign=${campaign}&utm_content=private@example.com`
+  const expected = { campaign_source: "organic_social", campaign_medium: "social", campaign_name: campaign }
+  assert.deepEqual(track(), expected)
+  window.location.search = ""
+  assert.deepEqual(track(), expected, "the campaign must survive navigation to signup")
+}
+
+const analytics = fs.readFileSync(new URL("../components/analytics-consent.tsx", import.meta.url), "utf8")
+assert.match(analytics, /const campaign = campaignAttribution\(\)[\s\S]*?posthog\.capture\(event, \{ page_path: safePath, \.\.\.campaign \}\)/)
+assert.match(analytics, /for \(const key of \["campaign_source", "campaign_medium", "campaign_name", "campaign_content"\]\)/)
+
 window.location.search = "?utm_source=facebook&utm_medium=organic_social&utm_campaign=unknown&utm_content=fb_day01"
 assert.equal(track().campaign_name, undefined, "unapproved campaign values must still be rejected")
 assert.equal(track().campaign_content, "fb_day01", "valid content labels can be retained independently of a campaign label")

@@ -101,6 +101,11 @@ async function getPostHogClient(): Promise<PostHogBrowser | null> {
             const value = source[key]
             if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") properties[key] = value
           }
+          // Capture passes only the campaign labels selected by campaignAttribution.
+          for (const key of ["campaign_source", "campaign_medium", "campaign_name", "campaign_content"]) {
+            const label = source[key]
+            if (typeof label === "string") properties[key] = label
+          }
           properties.$current_url = `${window.location.origin}${path}`
           properties.$pathname = path
           properties.$host = window.location.host
@@ -122,9 +127,10 @@ async function getPostHogClient(): Promise<PostHogBrowser | null> {
 function capturePostHogEvent(event: string, path: string) {
   const safePath = safePostHogPath(path)
   if (!safePath || !POSTHOG_EVENTS.has(event)) return
+  const campaign = campaignAttribution()
   void getPostHogClient().then(posthog => {
     if (!posthog || !hasAnalyticsConsent()) return
-    posthog.capture(event, { page_path: safePath })
+    posthog.capture(event, { page_path: safePath, ...campaign })
   })
 }
 
