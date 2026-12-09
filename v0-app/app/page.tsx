@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import styles from "./home-depth.module.css"
 import { AppShell } from "@/components/app-shell"
 import { Hero } from "@/components/home/hero"
 import { ContactCta } from "@/components/home/contact-cta"
@@ -37,7 +38,7 @@ export default function HomePage() {
     <AppShell>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <AcquisitionAttribution path="/" />
-      <main>
+      <main className={styles.home}>
         <Hero />
         <OutcomeLauncher />
         <GrowthLoopPromo challengeEntry={HOMEPAGE_CHALLENGE_ENTRY} />

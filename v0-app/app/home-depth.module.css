@@ -1,0 +1,54 @@
+.home :global(.cinematic-hero) {
+  --hero-travel: 4%;
+  --hero-tilt: -4deg;
+  --hero-zoom: 1.14;
+}
+
+@media (max-width: 640px) {
+  .home :global(.cinematic-hero) {
+    --hero-travel: 2%;
+    --hero-tilt: -2deg;
+    --hero-zoom: 1.07;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .home :global(.cinematic-hero) {
+      view-timeline-name: --hegeva-home-hero;
+    }
+
+    .home :global(.hero-artwork-layer) > picture {
+      position: absolute;
+      inset: 0;
+      animation: hero-depth 1ms linear both;
+      animation-timeline: --hegeva-home-hero;
+      animation-range: exit 0% exit 85%;
+    }
+  }
+}
+
+@keyframes hero-depth {
+  from {
+    transform: perspective(1200px) translateY(0) rotateX(0) scale(1);
+  }
+
+  to {
+    transform: perspective(1200px) translateY(var(--hero-travel))
+      rotateX(var(--hero-tilt)) scale(var(--hero-zoom));
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .home :global([aria-labelledby="home-outcome-title"]) a,
+  .home :global(a.showcase-module) {
+    transition: transform 180ms ease-out, box-shadow 180ms ease-out,
+      border-color 180ms ease-out, background-color 180ms ease-out;
+  }
+
+  .home :global([aria-labelledby="home-outcome-title"]) a:hover,
+  .home :global(a.showcase-module:hover) {
+    transform: perspective(800px) translateY(-3px) rotateX(3deg);
+    box-shadow: 0 10px 22px -14px rgb(0 0 0 / 85%);
+  }
+}
