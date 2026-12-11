@@ -2,6 +2,8 @@
 
 Status: **NOT APPROVED FOR ACTIVATION OR PRODUCTION**. This PR adds an inactive offline module and audit; it is not connected to the live V1 analytics handlers. Keep the PR in Draft until owner review.
 
+The candidate browser component now has a **staging-only shadow reader** controlled at build time by `NEXT_PUBLIC_APP_ENV=staging` and `NEXT_PUBLIC_GROWTH_V2_SHADOW_ENABLED=1`. The default is `0`. It writes only the separate V2 session key after consent and emits no V2 GA4/PostHog event. V1 remains the event source. Stage a build with the flag explicitly enabled only after the isolated bindings and test accounts are checked; verify the actual browser bundle and consent scenarios before making any activation decision. Setting the flag in a production build alone cannot enable it.
+
 ## Verified build gate
 
 - Execute `node v0-app/scripts/growth-v2-offline-gate.mjs` against the exact PR commit.

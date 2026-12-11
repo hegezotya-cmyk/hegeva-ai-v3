@@ -32,8 +32,11 @@ export function campaignAttributionV2(search, consent, sessionStorage, options =
   }
   const approved = resolveApprovedCampaign(search, APPROVED_CAMPAIGNS);
   if (approved) {
-    try { sessionStorage?.setItem(STORAGE_KEY, JSON.stringify(approved)); } catch { /* storage may be blocked */ }
-    return approved;
+    try {
+      if (!sessionStorage) return {};
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(approved));
+      return approved;
+    } catch { return {}; }
   }
   // Never silently reinterpret an *explicit but invalid* UTM link as the previous campaign.
   // URLSearchParams decodes encoded parameter names. Reject any explicit UTM-like

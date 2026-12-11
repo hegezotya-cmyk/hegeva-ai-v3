@@ -48,6 +48,12 @@ test('browser simulation: blocked local consent access fails closed',()=>{
   assert.equal(session.getItem(v2Key),null);
   assert.equal(session.getItem(v1Key),'existing-v1');
 });
+test('browser simulation: blocked session storage cannot attribute a campaign',()=>{
+  const local=storage();
+  local.setItem(consentKey,'granted');
+  const blocked={getItem(){throw Error('SecurityError');},setItem(){throw Error('SecurityError');},removeItem(){throw Error('SecurityError');}};
+  assert.deepEqual(browser(full,local,blocked),{});
+});
 test('browser simulation: unknown explicit UTM clears only V2 attribution',()=>{
   const local=storage(),session=storage();
   local.setItem(consentKey,'granted');
