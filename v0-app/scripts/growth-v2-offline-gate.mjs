@@ -16,6 +16,7 @@ const cases = [
   'growth-v2-seo-health-monitor.test.mjs',
   'growth-v2-legacy-link-coverage.test.mjs',
   'growth-v2-existing-link-inventory.test.mjs',
+  'growth-v2-browser-consent-contract.test.mjs',
 ];
 const offlineModules = [
   'approved-campaigns.mjs',
