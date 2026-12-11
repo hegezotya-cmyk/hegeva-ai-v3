@@ -104,6 +104,9 @@ jobs:
         working-directory: v0-app
         run: npm run test:postquote-overview
 
+      - name: Growth Engine V2 offline regression gate
+        run: node v0-app/scripts/growth-v2-offline-gate.mjs
+
       - name: TypeScript check
         working-directory: v0-app
         run: npx tsc --noEmit
