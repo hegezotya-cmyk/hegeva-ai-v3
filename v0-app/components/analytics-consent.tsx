@@ -5,9 +5,11 @@ import { useEffect, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
 import { analyticsPageLocation, campaignAttribution, captureReferralAttribution, clearReferralAttribution, PUBLIC_ANALYTICS_PATHS } from "@/lib/conversion-tracking"
 import { analyticsReferrerOrigin } from "@/lib/analytics-referrer.mjs"
+import { browserCampaignAttributionV2 } from "@/lib/growth-v2/consent-safe-campaign.mjs"
 import { useI18n } from "@/lib/i18n/provider"
 
 const IS_STAGING = process.env.NEXT_PUBLIC_APP_ENV === "staging"
+const GROWTH_V2_SHADOW = IS_STAGING && process.env.NEXT_PUBLIC_GROWTH_V2_SHADOW_ENABLED === "1"
 const MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || (IS_STAGING ? "" : "G-TK99HP2BG7")
 const ANALYTICS_DEBUG_MODE = process.env.NEXT_PUBLIC_GA_DEBUG_MODE === "enabled"
 const CLARITY_PROJECT_ID = process.env.NEXT_PUBLIC_CLARITY_PROJECT_ID || ""
@@ -211,6 +213,13 @@ export function AnalyticsConsent() {
   }, [])
 
   useEffect(() => {
+    if (!GROWTH_V2_SHADOW) return
+    // Isolated staging observation: V1 remains the sole source for GA4/PostHog.
+    try { browserCampaignAttributionV2(window, window.localStorage, window.sessionStorage) }
+    catch { /* Blocked browser storage must not affect the existing consent flow. */ }
+  }, [consent, pathname])
+
+  useEffect(() => {
     const receive = (event: Event) => {
       if (!hasAnalyticsConsent()) return
       const detail = (event as CustomEvent<{ event?: string; path?: string; params?: Record<string, string | number | boolean> }>).detail
@@ -300,6 +309,10 @@ export function AnalyticsConsent() {
 
   const choose = (next: Exclude<Consent, null>) => {
     localStorage.setItem(CONSENT_KEY, next)
+    if (GROWTH_V2_SHADOW && next === "denied") {
+      try { browserCampaignAttributionV2(window, window.localStorage, window.sessionStorage) }
+      catch { /* V1 consent denial must still complete. */ }
+    }
     setConsent(next)
     setOpen(false)
     if (next === "granted") enableAnalytics()

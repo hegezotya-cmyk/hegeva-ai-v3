@@ -36,7 +36,10 @@ export const metadata: Metadata = {
     description: 'Practical AI and connected tools for freelancers and small businesses.',
     images: ['/hegeva-social-card.webp'],
   },
-  robots: { index: true, follow: true },
+  robots:
+    process.env.NEXT_PUBLIC_APP_ENV === 'staging'
+      ? { index: false, follow: false, noarchive: true, nosnippet: true }
+      : { index: true, follow: true },
   icons: {
     icon: [{ url: '/hegeva-logo-gold-official.png', type: 'image/png' }],
   },
