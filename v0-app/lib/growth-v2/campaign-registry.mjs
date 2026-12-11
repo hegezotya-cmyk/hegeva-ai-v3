@@ -1,3 +1,4 @@
+import { APPROVED_CAMPAIGNS } from './approved-campaigns.mjs';
 // Offline prototype. No external API calls or repository writes.
 const SOURCES = new Set(['facebook', 'instagram', 'tiktok', 'linkedin', 'reddit', 'youtube', 'share', 'referral', 'organic_social']);
 const MEDIUMS = new Set(['social', 'organic_social', 'organic', 'referral', 'email']);
@@ -30,6 +31,9 @@ export function createCampaignRegistry(items = []) {
 
 export function campaignUrl(base, input) {
   const safe = validateCampaign(input);
+  // Never generate campaign links the attribution layer will silently reject.
+  const id = `${safe.source}:${safe.medium}:${safe.campaign}:${safe.content}`;
+  if (!createCampaignRegistry(APPROVED_CAMPAIGNS).has(id)) throw new Error('Unapproved campaign tuple');
   const url = new URL(base);
   if (url.protocol !== 'https:' || url.hostname !== 'hegevaai.co.uk' || url.username || url.password || url.port) throw new Error('Unapproved destination');
   if (url.search || url.hash) throw new Error('Destination must not contain query or fragment');

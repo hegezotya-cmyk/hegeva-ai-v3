@@ -49,3 +49,12 @@ test('shadow flags unexpected UTM parameters for review', () => {
   assert.equal(result.status, 'review_required');
   assert.equal(JSON.stringify(result).includes('private'),false);
 });
+
+test('campaign URL generator refuses unapproved tuple', () => {
+  const proposed = {...APPROVED_CAMPAIGNS[0], content:'unapproved_v2'};
+  assert.throws(()=>campaignUrl('https://hegevaai.co.uk/challenge',proposed),/Unapproved campaign tuple/);
+});
+test('campaign URL generator accepts exact registered tuple', () => {
+  const url=campaignUrl('https://hegevaai.co.uk/challenge',APPROVED_CAMPAIGNS[0]);
+  assert.ok(resolveApprovedCampaign(new URL(url).search,APPROVED_CAMPAIGNS));
+});
