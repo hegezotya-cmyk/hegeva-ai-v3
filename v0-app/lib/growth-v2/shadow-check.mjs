@@ -6,9 +6,10 @@ export function reviewCampaignLinks(links) {
   const results = links.map(compareAttributionLocally);
   return Object.freeze({
     total: results.length,
-    compatible: results.filter(x => x.status === 'compatible').length,
+    compatible: results.filter(x => ['compatible', 'compatible_legacy_short'].includes(x.status)).length,
+    legacyShort: results.filter(x => x.status === 'compatible_legacy_short').length,
     reviewRequired: results.filter(x => ['review_required', 'partial_v1_attribution'].includes(x.status)).length,
-    unknown: results.filter(x => !['compatible','review_required','partial_v1_attribution'].includes(x.status)).length,
+    unknown: results.filter(x => !['compatible','compatible_legacy_short','review_required','partial_v1_attribution'].includes(x.status)).length,
     results,
   });
 }

@@ -5,6 +5,7 @@ import { createCampaignRegistry, campaignUrl } from '../lib/growth-v2/campaign-r
 import { resolveApprovedCampaign } from '../lib/growth-v2/campaign-attribution-v2.mjs';
 import { campaignAttributionV2, browserCampaignAttributionV2 } from '../lib/growth-v2/consent-safe-campaign.mjs';
 import { compareAttributionLocally } from '../lib/growth-v2/shadow-compatibility.mjs';
+import { reviewCampaignLinks } from '../lib/growth-v2/shadow-check.mjs';
 const good = '?utm_source=facebook&utm_medium=organic_social&utm_campaign=hegeva_growth_2026&utm_content=challenge_share';
 function store() { const data = new Map(); return { data, getItem(k){ return data.get(k)??null;}, setItem(k,v){data.set(k,v);},removeItem(k){data.delete(k);} }; }
 test('the approved registry has unique exact tuples', () => assert.equal(createCampaignRegistry(APPROVED_CAMPAIGNS).size,APPROVED_CAMPAIGNS.length));
@@ -101,4 +102,14 @@ test('shadow audit reports exact historical short campaign as compatible legacy 
 test('shadow audit rejects nonregistered three-field mixtures', () => {
   const url='https://hegevaai.co.uk/?utm_source=linkedin&utm_medium=social&utm_campaign=hegeva_growth_2026';
   assert.equal(compareAttributionLocally(url).status,'partial_v1_attribution');
+});
+
+test('batch shadow report counts legacy short links as compatible without losing review flags', () => {
+  const short='https://hegevaai.co.uk/?utm_source=facebook&utm_medium=organic&utm_campaign=hegeva_growth_2026';
+  const result=reviewCampaignLinks([short,'https://hegevaai.co.uk/challenge'+good,'https://hegevaai.co.uk/?utm_source=facebook&utm_medium=social&utm_campaign=hegeva_growth_2026']);
+  assert.equal(result.total,3);
+  assert.equal(result.compatible,2);
+  assert.equal(result.legacyShort,1);
+  assert.equal(result.reviewRequired,1);
+  assert.equal(result.unknown,0);
 });
