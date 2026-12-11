@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { APPROVED_CAMPAIGNS } from '../lib/growth-v2/approved-campaigns.mjs';
 import { createCampaignRegistry, campaignUrl } from '../lib/growth-v2/campaign-registry.mjs';
 import { resolveApprovedCampaign } from '../lib/growth-v2/campaign-attribution-v2.mjs';
-import { campaignAttributionV2 } from '../lib/growth-v2/consent-safe-campaign.mjs';
+import { campaignAttributionV2, browserCampaignAttributionV2 } from '../lib/growth-v2/consent-safe-campaign.mjs';
 import { compareAttributionLocally } from '../lib/growth-v2/shadow-compatibility.mjs';
 const good = '?utm_source=facebook&utm_medium=organic_social&utm_campaign=hegeva_growth_2026&utm_content=challenge_share';
 function store() { const data = new Map(); return { data, getItem(k){ return data.get(k)??null;}, setItem(k,v){data.set(k,v);},removeItem(k){data.delete(k);} }; }
@@ -24,3 +24,17 @@ test('non-UTM query parameters remain permitted', () => assert.equal(resolveAppr
 
 test('withdrawing consent clears existing V2 data but preserves V1', () => { const s=store(); s.setItem('hegeva:campaign:v1','legacy'); campaignAttributionV2(good,'granted',s); assert.ok(s.getItem('hegeva:campaign:v2')); assert.deepEqual(campaignAttributionV2('', 'denied',s),{}); assert.equal(s.getItem('hegeva:campaign:v2'),null); assert.equal(s.getItem('hegeva:campaign:v1'),'legacy'); });
 test('withdrawn consent does not resurrect stale attribution', () => {const s=store();campaignAttributionV2(good,'granted',s);campaignAttributionV2('', 'denied',s); assert.deepEqual(campaignAttributionV2('', 'granted',s),{});});
+
+test('blocked consent storage clears V2 but preserves V1', () => {
+  const s=store();s.setItem('hegeva:campaign:v1','legacy');
+  campaignAttributionV2(good,'granted',s);
+  const inaccessible={getItem(){throw new Error('Storage blocked')}};
+  assert.deepEqual(browserCampaignAttributionV2({location:{search:''}},inaccessible,s),{});
+  assert.equal(s.getItem('hegeva:campaign:v2'),null);
+  assert.equal(s.getItem('hegeva:campaign:v1'),'legacy');
+});
+test('missing consent storage does not attribute campaigns', () => {
+  const s=store();campaignAttributionV2(good,'granted',s);
+  assert.deepEqual(browserCampaignAttributionV2({location:{search:good}},null,s),{});
+  assert.equal(s.getItem('hegeva:campaign:v2'),null);
+});

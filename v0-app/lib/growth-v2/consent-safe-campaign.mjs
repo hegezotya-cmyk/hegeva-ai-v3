@@ -59,6 +59,13 @@ export function campaignAttributionV2(search, consent, sessionStorage, options =
 }
 
 export function browserCampaignAttributionV2(win, localStorage, sessionStorage) {
-  try { return campaignAttributionV2(win.location.search, localStorage.getItem(CONSENT_KEY), sessionStorage); }
-  catch { return {}; }
+  // A failed consent read is never proof of permission. Best-effort cleanup
+  // of V2 only; the existing V1 campaign remains untouched.
+  let consent;
+  try { consent = localStorage?.getItem(CONSENT_KEY); }
+  catch { consent = null; }
+  let search = '';
+  try { search = win?.location?.search ?? ''; }
+  catch { search = ''; }
+  return campaignAttributionV2(search, consent, sessionStorage);
 }
