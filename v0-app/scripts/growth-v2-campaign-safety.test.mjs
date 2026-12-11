@@ -38,3 +38,14 @@ test('missing consent storage does not attribute campaigns', () => {
   assert.deepEqual(browserCampaignAttributionV2({location:{search:good}},null,s),{});
   assert.equal(s.getItem('hegeva:campaign:v2'),null);
 });
+
+test('shadow flags case-altered UTM rather than no-campaign', () => {
+  const result = compareAttributionLocally('https://hegevaai.co.uk/challenge?UTM_source=facebook');
+  assert.equal(result.status, 'review_required');
+  assert.equal(JSON.stringify(result).includes('UTM_source='),false);
+});
+test('shadow flags unexpected UTM parameters for review', () => {
+  const result = compareAttributionLocally('https://hegevaai.co.uk/challenge?utm_tracking_id=private');
+  assert.equal(result.status, 'review_required');
+  assert.equal(JSON.stringify(result).includes('private'),false);
+});

@@ -13,8 +13,11 @@ export function compareAttributionLocally(rawUrl) {
   if (url.protocol !== 'https:' || url.hostname !== SAFE_HOST || url.port || url.username || url.password) return { status: 'invalid_origin' };
   const path = cleanPath(url.pathname);
   const params = url.searchParams;
-  const supplied = KEYS.some(key => params.has(key));
-  if (!supplied) return { status: 'no_campaign', path };
+  // Recognise all UTM-prefixed parameters, including case variants and
+  // unexpected keys. They must not disappear into the no-campaign bucket.
+  const utmKeys = [...params.keys()].filter(key => /^utm_/i.test(key));
+  if (utmKeys.length === 0) return { status: 'no_campaign', path };
+  if (utmKeys.some(key => !KEYS.includes(key))) return { status: 'review_required', path };
   if (KEYS.some(key => params.getAll(key).length > 1)) return { status: 'duplicate_utm', path };
   const valid = KEYS.filter(key => V1_VOCABULARY[key].includes(params.get(key)));
   if (!valid.length) return { status: 'not_v1_attributable', path };
