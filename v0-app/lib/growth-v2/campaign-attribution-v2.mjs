@@ -14,6 +14,8 @@ export function resolveApprovedCampaign(search, approved) {
   if (search && !search.startsWith('?')) return null;
   let params;
   try { params = new URLSearchParams(search); } catch { return null; }
+  // Reject unknown UTM keys and case variants; allow unrelated URL parameters.
+  if ([...params.keys()].some(key => /^utm_/i.test(key) && !PARAMS.includes(key))) return null;
   if (PARAMS.some(p => params.getAll(p).length !== 1)) return null;
   let campaign;
   try {

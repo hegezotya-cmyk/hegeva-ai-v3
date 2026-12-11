@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { APPROVED_CAMPAIGNS } from '../lib/growth-v2/approved-campaigns.mjs';
+import { createCampaignRegistry, campaignUrl } from '../lib/growth-v2/campaign-registry.mjs';
+import { resolveApprovedCampaign } from '../lib/growth-v2/campaign-attribution-v2.mjs';
+import { campaignAttributionV2 } from '../lib/growth-v2/consent-safe-campaign.mjs';
+import { compareAttributionLocally } from '../lib/growth-v2/shadow-compatibility.mjs';
+const good = '?utm_source=facebook&utm_medium=organic_social&utm_campaign=hegeva_growth_2026&utm_content=challenge_share';
+function store() { const data = new Map(); return { data, getItem(k){ return data.get(k)??null;}, setItem(k,v){data.set(k,v);},removeItem(k){data.delete(k);} }; }
+test('the approved registry has unique exact tuples', () => assert.equal(createCampaignRegistry(APPROVED_CAMPAIGNS).size,APPROVED_CAMPAIGNS.length));
+test('approved tuple resolves', () => assert.equal(resolveApprovedCampaign(good,APPROVED_CAMPAIGNS)?.campaign_source,'facebook'));
+test('mixed tuple is not approved', () => assert.equal(resolveApprovedCampaign(good.replace('utm_source=facebook','utm_source=instagram'),APPROVED_CAMPAIGNS),null));
+test('unknown UTM fields cannot be attributed', () => assert.equal(resolveApprovedCampaign(good+'&utm_user=123',APPROVED_CAMPAIGNS),null));
+test('duplicate UTM source cannot be attributed', () => assert.equal(resolveApprovedCampaign(good+'&utm_source=facebook',APPROVED_CAMPAIGNS),null));
+test('denied consent neither attributes nor writes', () => { const s=store(); assert.deepEqual(campaignAttributionV2(good,'denied',s),{});assert.equal(s.data.size,0); });
+test('granted consent writes only V2 key', () => { const s=store(); assert.equal(campaignAttributionV2(good,'granted',s).campaign_source,'facebook'); assert.deepEqual([...s.data.keys()],['hegeva:campaign:v2']); });
+test('invalid explicit UTM clears V2 but preserves V1', () => { const s=store();s.setItem('hegeva:campaign:v1','legacy');campaignAttributionV2(good,'granted',s);assert.deepEqual(campaignAttributionV2('?utm_source=invalid','granted',s),{});assert.equal(s.getItem('hegeva:campaign:v2'),null);assert.equal(s.getItem('hegeva:campaign:v1'),'legacy'); });
+test('normal navigation reuses approved saved attribution', () => { const s=store(); campaignAttributionV2(good,'granted',s);assert.equal(campaignAttributionV2('?ref=home','granted',s).campaign_source,'facebook'); });
+test('legacy key is never modified by default', () => { const s=store();s.setItem('hegeva:campaign:v1','legacy');assert.deepEqual(campaignAttributionV2('', 'granted',s),{});assert.equal(s.getItem('hegeva:campaign:v1'),'legacy'); });
+test('outbound links can use only first-party HTTPS targets', () => assert.throws(()=>campaignUrl('https://evil.example/challenge',APPROVED_CAMPAIGNS[0])));
+test('shadow audit does not emit campaign query parameters', () => {const result=compareAttributionLocally('https://hegevaai.co.uk/challenge'+good);assert.ok(!JSON.stringify(result).includes('utm_source='));});
+test('case-altered UTM parameter is rejected', () => assert.equal(resolveApprovedCampaign(good+'&UTM_source=tiktok',APPROVED_CAMPAIGNS),null));
+test('non-UTM query parameters remain permitted', () => assert.equal(resolveApprovedCampaign(good+'&ref=homepage',APPROVED_CAMPAIGNS)?.campaign_source,'facebook'));
