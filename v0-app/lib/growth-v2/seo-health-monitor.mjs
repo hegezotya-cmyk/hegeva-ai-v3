@@ -31,7 +31,23 @@ export function evaluateRobots(txt) {
   if (typeof txt !== 'string' || !txt.trim()) return [unknown('Robots response not available')];
   const lines = txt.split(/\r?\n/).map(s=>s.replace(/#.*/,'').trim()).filter(Boolean);
   const sitemap = lines.filter(s=>/^sitemap\s*:/i.test(s)).map(s=>s.split(/:\s*/).slice(1).join(':').trim());
-  const blocked = lines.some(s=>/^disallow\s*:\s*\/\s*$/i.test(s));
+  // Only wildcard directives can impose a site-wide block.
+  let appliesToAll = false;
+  let inAgentHeader = false;
+  let blocked = false;
+  for (const line of lines) {
+    const agent = line.match(/^user-agent\s*:\s*(.+)$/i);
+    if (agent) {
+      if (!inAgentHeader) appliesToAll = false;
+      appliesToAll ||= agent[1].trim() === '*';
+      inAgentHeader = true;
+      continue;
+    }
+    if (/^(allow|disallow|crawl-delay)\s*:/i.test(line)) {
+      if (appliesToAll && /^disallow\s*:\s*\/\s*$/i.test(line)) blocked = true;
+      inAgentHeader = false;
+    }
+  }
   return [status(sitemap.includes(`${ORIGIN}/sitemap.xml`),'Sitemap declared in robots.txt'),status(!blocked,'No site-wide Disallow: /')];
 }
 export function evaluatePage({url,httpStatus,html}) {
@@ -40,7 +56,12 @@ export function evaluatePage({url,httpStatus,html}) {
   if (httpStatus == null || typeof html !== 'string') return [unknown(`Page ${url} could not be verified`)];
   const checks=[status(httpStatus===200,'HTTP 200', 'error')];
   if (httpStatus!==200) return checks;
-  checks.push(status(!/<meta\b[^>]*name=["']robots["'][^>]*content=["'][^"']*noindex/i.test(html),'Page not marked noindex'));
+  const robotsMeta = [...html.matchAll(/<meta\b[^>]*>/gi)].some(([tag]) => {
+    const name = tag.match(/\bname\s*=\s*(["'])(.*?)\1/i)?.[2]?.toLowerCase();
+    const content = tag.match(/\bcontent\s*=\s*(["'])(.*?)\1/i)?.[2];
+    return (name === 'robots' || name === 'googlebot') && /(?:^|[,\s])noindex(?:$|[,\s])/i.test(content || '');
+  });
+  checks.push(status(!robotsMeta,'Page not marked noindex'));
   const title=html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1]?.trim();
   checks.push(status(Boolean(title),'Nonempty page title','warning'));
   const canonical=html.match(/<link\b[^>]*rel=["']canonical["'][^>]*href=["']([^"']+)/i)?.[1];

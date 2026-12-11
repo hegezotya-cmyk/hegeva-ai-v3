@@ -20,3 +20,8 @@ test('HTTP 503 flagged',()=>assert.equal(evaluatePage({url:`${ORIGIN}/challenge`
 test('unknown page response unverified',()=>assert.equal(evaluatePage({url:`${ORIGIN}/challenge`,httpStatus:null})[0].status,'unverified'));
 test('external page URL fails',()=>assert.equal(evaluatePage({url:'https://evil.example',httpStatus:200,html:''})[0].status,'fail'));
 test('unverified results do not count as ready',()=>assert.equal(summarizeSeo([evaluateRobots(null)[0]]).ready,false));
+
+test('reordered noindex meta is detected',()=>assert.ok(evaluatePage({url:`${ORIGIN}/challenge`,httpStatus:200,html:`<title>Test</title><link rel="canonical" href="${ORIGIN}/challenge"><meta content="noindex,follow" name="robots">`}).some(x=>x.finding==='Page not marked noindex'&&x.status==='fail')));
+test('Googlebot noindex detected',()=>assert.ok(evaluatePage({url:`${ORIGIN}/challenge`,httpStatus:200,html:`<title>Test</title><link rel="canonical" href="${ORIGIN}/challenge"><meta name="googlebot" content="noindex">`}).some(x=>x.finding==='Page not marked noindex'&&x.status==='fail')));
+test('unrelated bot group does not block wildcard',()=>assert.equal(summarizeSeo(evaluateRobots(`User-agent: BadBot\nDisallow: /\nUser-agent: *\nAllow: /\nSitemap: ${ORIGIN}/sitemap.xml`)).ready,true));
+test('wildcard root disallow still fails',()=>assert.ok(evaluateRobots(`User-agent: *\nDisallow: /\nUser-agent: BadBot\nAllow: /\nSitemap: ${ORIGIN}/sitemap.xml`).some(x=>x.status==='fail')));
