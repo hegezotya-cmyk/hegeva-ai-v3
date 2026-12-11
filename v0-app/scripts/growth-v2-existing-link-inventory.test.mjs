@@ -29,5 +29,6 @@ test('all code-defined complete-UTM distribution and share routes are covered',(
 test('seven partial-UTM short routes are exactly attributed but remain release-blocked',()=>{
   const report=summarizeInventory(readRepositoryInventory());
   assert.equal(report.rows.filter(r=>r.kind==='short'&&r.v2Compatible).length,7);
-  assert.equal(report.reviewRequired,7);
+  assert.equal(report.reviewRequired,0);
+  assert.equal(report.legacyPartial,7);
 });
