@@ -1,0 +1,35 @@
+// HEGEVA offline integration adapter — no browser storage, network calls, or repo writes.
+import { createCampaignRegistry, validateCampaign } from './campaign-registry.mjs';
+
+const PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'];
+const FIELDS = ['source', 'medium', 'campaign', 'content'];
+const MAX_QUERY_LENGTH = 2048;
+
+// Only the *exact* approved 4-tuple can be attributed, not the Cartesian
+// product of four separate lists. Existing V1 tracking can remain unchanged
+// until this adapter is integrated and migration-tested.
+export function resolveApprovedCampaign(search, approved) {
+  if (typeof search !== 'string' || search.length > MAX_QUERY_LENGTH) return null;
+  const registry = createCampaignRegistry(approved);
+  if (search && !search.startsWith('?')) return null;
+  let params;
+  try { params = new URLSearchParams(search); } catch { return null; }
+  if (PARAMS.some(p => params.getAll(p).length !== 1)) return null;
+  let campaign;
+  try {
+    campaign = validateCampaign(Object.fromEntries(FIELDS.map((f, i) => [f, params.get(PARAMS[i])])));
+  } catch { return null; }
+  const id = `${campaign.source}:${campaign.medium}:${campaign.campaign}:${campaign.content}`;
+  return registry.has(id) ? Object.freeze({
+    campaign_source: campaign.source,
+    campaign_medium: campaign.medium,
+    campaign_name: campaign.campaign,
+    campaign_content: campaign.content,
+  }) : null;
+}
+
+// Only a consented and exact approved campaign may be persisted as four
+// non-personal, well-bounded labels. The caller owns consent and storage.
+export function consentedAttribution(search, approved, consentGranted) {
+  return consentGranted === true ? resolveApprovedCampaign(search, approved) : null;
+}
