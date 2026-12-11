@@ -83,6 +83,9 @@ test("Standard returns reviewed Hungarian invoice guidance without invoking the 
   let calls = 0
   const env = envFor({ response: answer }, () => { calls++ })
   for (const [prompt, expected] of [
+    ["Hogyan csinálok számlát az elfogadott ajánlatból?", /Create invoice.*automatikus kiküldés nélkül/],
+    ["Hogyan lesz egy elfogadott ajánlatból számlapiszkozat?", /Create invoice.*automatikus kiküldés nélkül/],
+    ["Hogyan számoljam ki a fizetési határidőt, ha nem tudom a kiállítási dátumot és a fizetési feltételt?", /kiállításának dátuma.*fizetési feltételben/],
     [draft, /Create invoice.*számlapiszkozat készül automatikus kiküldés nélkül/],
     [due, /^Mi a számla kiállításának dátuma, és milyen fizetési feltételben állapodtatok meg\?$/],
   ]) {
