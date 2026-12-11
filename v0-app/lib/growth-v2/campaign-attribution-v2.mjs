@@ -1,3 +1,4 @@
+import { isExactLegacyShortCampaign } from './legacy-short-campaigns.mjs';
 // HEGEVA offline integration adapter — no browser storage, network calls, or repo writes.
 import { createCampaignRegistry, validateCampaign } from './campaign-registry.mjs';
 
@@ -16,6 +17,15 @@ export function resolveApprovedCampaign(search, approved) {
   try { params = new URLSearchParams(search); } catch { return null; }
   // Reject unknown UTM keys and case variants; allow unrelated URL parameters.
   if ([...params.keys()].some(key => /^utm_/i.test(key) && !PARAMS.includes(key))) return null;
+  // The seven existing short-link redirects have exactly three UTM fields.
+  // Only their exact historical triples are accepted: no invented content.
+  if (params.getAll('utm_content').length === 0) {
+    if (PARAMS.slice(0, 3).some(p => params.getAll(p).length !== 1)) return null;
+    const [source, medium, campaign] = PARAMS.slice(0, 3).map(p => params.get(p));
+    return isExactLegacyShortCampaign(source, medium, campaign)
+      ? Object.freeze({ campaign_source: source, campaign_medium: medium, campaign_name: campaign })
+      : null;
+  }
   if (PARAMS.some(p => params.getAll(p).length !== 1)) return null;
   let campaign;
   try {

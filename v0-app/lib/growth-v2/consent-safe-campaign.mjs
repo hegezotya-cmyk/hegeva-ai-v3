@@ -1,3 +1,4 @@
+import { isExactLegacyShortCampaign } from './legacy-short-campaigns.mjs';
 import { resolveApprovedCampaign } from './campaign-attribution-v2.mjs';
 import { APPROVED_CAMPAIGNS } from './approved-campaigns.mjs';
 
@@ -9,9 +10,16 @@ const MAP_KEYS = ['campaign_source', 'campaign_medium', 'campaign_name', 'campai
 function exactMatch(labels) {
   if (!labels || typeof labels !== 'object' || Array.isArray(labels)) return null;
   const entries = Object.entries(labels);
-  if (entries.length !== 4 || entries.some(([key, value]) => !MAP_KEYS.includes(key) || typeof value !== 'string')) return null;
+  if (entries.some(([key, value]) => !MAP_KEYS.includes(key) || typeof value !== 'string')) return null;
+  const keys = Object.keys(labels);
+  const shortKeys = MAP_KEYS.slice(0, 3);
+  if (keys.length === 3 && shortKeys.every(key => keys.includes(key))) {
+    return isExactLegacyShortCampaign(labels.campaign_source, labels.campaign_medium, labels.campaign_name)
+      ? { ...labels } : null;
+  }
+  if (keys.length !== 4 || !MAP_KEYS.every(key => keys.includes(key))) return null;
   const fields = { source: labels.campaign_source, medium: labels.campaign_medium, campaign: labels.campaign_name, content: labels.campaign_content };
-  return APPROVED_CAMPAIGNS.some((approved) => Object.keys(fields).every((field) => approved[field] === fields[field])) ? { ...labels } : null;
+  return APPROVED_CAMPAIGNS.some(approved => Object.keys(fields).every(field => approved[field] === fields[field])) ? { ...labels } : null;
 }
 
 // Designed to be called from existing conversion-tracking.ts after explicit consent.

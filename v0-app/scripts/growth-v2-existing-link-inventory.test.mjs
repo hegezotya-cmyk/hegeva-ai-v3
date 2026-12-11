@@ -8,11 +8,12 @@ test('inventory discovers 7 short, 31 distribution and 1 share campaign routes',
   assert.equal(links.filter(x=>x.kind==='go').length,31);
   assert.equal(links.filter(x=>x.kind==='share').length,1);
 });
-test('code-defined routes are not ready for direct V2 activation',()=>{
+test('code-defined routes are covered but legacy short links require staging approval',()=>{
   const report=summarizeInventory(readRepositoryInventory());
   assert.equal(report.total,39);
-  assert.equal(report.compatible,32);
-  assert.equal(report.reviewRequired,7);
+  assert.equal(report.compatible,39);
+  assert.equal(report.reviewRequired,0);
+  assert.equal(report.legacyPartial,7);
 });
 test('audit output does not expose UTM URLs or query parameters',()=>{
   const report=summarizeInventory(readRepositoryInventory());
@@ -25,8 +26,8 @@ test('all code-defined complete-UTM distribution and share routes are covered',(
   assert.equal(report.rows.filter(r=>r.kind==='go'&&r.v2Compatible).length,31);
   assert.equal(report.rows.filter(r=>r.kind==='share'&&r.v2Compatible).length,1);
 });
-test('seven partial-UTM short routes remain blocked for activation',()=>{
+test('seven partial-UTM short routes are exactly attributed but remain release-blocked',()=>{
   const report=summarizeInventory(readRepositoryInventory());
-  assert.equal(report.rows.filter(r=>r.kind==='short'&&!r.v2Compatible).length,7);
+  assert.equal(report.rows.filter(r=>r.kind==='short'&&r.v2Compatible).length,7);
   assert.equal(report.reviewRequired,7);
 });

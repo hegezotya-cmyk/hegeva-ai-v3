@@ -23,6 +23,7 @@ const offlineModules = [
   'campaign-registry.mjs',
   'consent-safe-campaign.mjs',
   'legacy-campaign-coverage.mjs',
+  'legacy-short-campaigns.mjs',
   'seo-health-monitor.mjs',
   'shadow-check.mjs',
   'shadow-compatibility.mjs',

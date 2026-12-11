@@ -58,3 +58,34 @@ test('campaign URL generator accepts exact registered tuple', () => {
   const url=campaignUrl('https://hegevaai.co.uk/challenge',APPROVED_CAMPAIGNS[0]);
   assert.ok(resolveApprovedCampaign(new URL(url).search,APPROVED_CAMPAIGNS));
 });
+
+test('seven exact historical short redirects accept three labels only', () => {
+  for (const source of ['facebook','instagram','linkedin','snapchat','tiktok','youtube','reddit']) {
+    const result = resolveApprovedCampaign('?utm_source='+source+'&utm_medium=organic&utm_campaign=hegeva_growth_2026', APPROVED_CAMPAIGNS);
+    assert.deepEqual(result,{campaign_source:source,campaign_medium:'organic',campaign_name:'hegeva_growth_2026'});
+    assert.equal('campaign_content' in result,false);
+  }
+});
+test('legacy exception rejects invented content and unknown source', () => {
+  assert.equal(resolveApprovedCampaign('?utm_source=chatgpt&utm_medium=organic&utm_campaign=hegeva_growth_2026',APPROVED_CAMPAIGNS),null);
+  assert.equal(resolveApprovedCampaign('?utm_source=facebook&utm_medium=social&utm_campaign=hegeva_growth_2026',APPROVED_CAMPAIGNS),null);
+  assert.equal(resolveApprovedCampaign('?utm_source=facebook&utm_medium=organic&utm_campaign=other',APPROVED_CAMPAIGNS),null);
+});
+test('legacy exception rejects duplicate or unexpected UTM parameters', () => {
+  const q='?utm_source=facebook&utm_medium=organic&utm_campaign=hegeva_growth_2026';
+  assert.equal(resolveApprovedCampaign(q+'&utm_source=facebook',APPROVED_CAMPAIGNS),null);
+  assert.equal(resolveApprovedCampaign(q+'&UTM_source=facebook',APPROVED_CAMPAIGNS),null);
+  assert.equal(resolveApprovedCampaign(q+'&utm_content=',APPROVED_CAMPAIGNS),null);
+});
+test('approved three-label attribution persists safely and respects consent', () => {
+  const s=store();
+  const q='?utm_source=facebook&utm_medium=organic&utm_campaign=hegeva_growth_2026';
+  const v=campaignAttributionV2(q,'granted',s);
+  assert.equal(Object.keys(v).length,3);
+  assert.deepEqual(campaignAttributionV2('','granted',s),v);
+  assert.deepEqual(campaignAttributionV2('','denied',s),{});
+  assert.equal(s.getItem('hegeva:campaign:v2'),null);
+});
+test('legacy three-label attribution does not permit synthetic new campaign URLs', () => {
+  assert.throws(()=>campaignUrl('https://hegevaai.co.uk/challenge',{source:'facebook',medium:'organic',campaign:'hegeva_growth_2026'}));
+});
