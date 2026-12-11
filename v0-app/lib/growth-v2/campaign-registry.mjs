@@ -1,6 +1,6 @@
 import { APPROVED_CAMPAIGNS } from './approved-campaigns.mjs';
 // Offline prototype. No external API calls or repository writes.
-const SOURCES = new Set(['facebook', 'instagram', 'tiktok', 'linkedin', 'reddit', 'youtube', 'share', 'referral', 'organic_social']);
+const SOURCES = new Set(['facebook', 'instagram', 'tiktok', 'linkedin', 'reddit', 'youtube', 'snapchat', 'share', 'referral', 'organic_social']);
 const MEDIUMS = new Set(['social', 'organic_social', 'organic', 'referral', 'email']);
 const CLEAN = /^[a-z][a-z0-9_]{2,39}$/;
 const SENSITIVE = /(email|phone|password|token|secret|address|@|\+\d|\d{7,})/i;
