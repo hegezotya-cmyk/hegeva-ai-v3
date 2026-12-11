@@ -22,6 +22,13 @@ export function compareAttributionLocally(rawUrl) {
   const valid = KEYS.filter(key => V1_VOCABULARY[key].includes(params.get(key)));
   if (!valid.length) return { status: 'not_v1_attributable', path };
   if (valid.length !== KEYS.length) {
+    // Seven historical three-field social redirects are intentionally
+    // supported by the V2 adapter. Keep them visibly distinct from normal
+    // four-field campaigns, without inventing campaign_content.
+    if (valid.length === 3 && !params.has('utm_content')) {
+      const legacy = campaignAttributionV2(url.search, 'granted', {getItem(){return null;},setItem(){}});
+      if (Object.keys(legacy).length === 3) return { status: 'compatible_legacy_short', path, campaign: legacy };
+    }
     return { status: 'partial_v1_attribution', path, validFieldCount: valid.length };
   }
   const values = KEYS.map(key => params.get(key));
@@ -36,9 +43,10 @@ export function auditPublishedLinks(urls) {
   const rows = urls.map(compareAttributionLocally);
   return {
     total: rows.length,
-    compatible: rows.filter(row => row.status === 'compatible').length,
+    compatible: rows.filter(row => ['compatible', 'compatible_legacy_short'].includes(row.status)).length,
+    legacyShort: rows.filter(row => row.status === 'compatible_legacy_short').length,
     reviewRequired: rows.filter(row => ['review_required', 'partial_v1_attribution'].includes(row.status)).length,
-    unverified: rows.filter(row => !['compatible', 'review_required', 'partial_v1_attribution'].includes(row.status)).length,
+    unverified: rows.filter(row => !['compatible', 'compatible_legacy_short', 'review_required', 'partial_v1_attribution'].includes(row.status)).length,
     rows,
   };
 }

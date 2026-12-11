@@ -89,3 +89,16 @@ test('approved three-label attribution persists safely and respects consent', ()
 test('legacy three-label attribution does not permit synthetic new campaign URLs', () => {
   assert.throws(()=>campaignUrl('https://hegevaai.co.uk/challenge',{source:'facebook',medium:'organic',campaign:'hegeva_growth_2026'}));
 });
+
+test('shadow audit reports exact historical short campaign as compatible legacy type', () => {
+  const url='https://hegevaai.co.uk/?utm_source=facebook&utm_medium=organic&utm_campaign=hegeva_growth_2026';
+  const report=compareAttributionLocally(url);
+  assert.equal(report.status,'compatible_legacy_short');
+  assert.equal(Object.keys(report.campaign).length,3);
+  assert.ok(!('campaign_content' in report.campaign));
+  assert.equal(JSON.stringify(report).includes('utm_source='),false);
+});
+test('shadow audit rejects nonregistered three-field mixtures', () => {
+  const url='https://hegevaai.co.uk/?utm_source=linkedin&utm_medium=social&utm_campaign=hegeva_growth_2026';
+  assert.equal(compareAttributionLocally(url).status,'partial_v1_attribution');
+});
