@@ -21,3 +21,6 @@ test('outbound links can use only first-party HTTPS targets', () => assert.throw
 test('shadow audit does not emit campaign query parameters', () => {const result=compareAttributionLocally('https://hegevaai.co.uk/challenge'+good);assert.ok(!JSON.stringify(result).includes('utm_source='));});
 test('case-altered UTM parameter is rejected', () => assert.equal(resolveApprovedCampaign(good+'&UTM_source=tiktok',APPROVED_CAMPAIGNS),null));
 test('non-UTM query parameters remain permitted', () => assert.equal(resolveApprovedCampaign(good+'&ref=homepage',APPROVED_CAMPAIGNS)?.campaign_source,'facebook'));
+
+test('withdrawing consent clears existing V2 data but preserves V1', () => { const s=store(); s.setItem('hegeva:campaign:v1','legacy'); campaignAttributionV2(good,'granted',s); assert.ok(s.getItem('hegeva:campaign:v2')); assert.deepEqual(campaignAttributionV2('', 'denied',s),{}); assert.equal(s.getItem('hegeva:campaign:v2'),null); assert.equal(s.getItem('hegeva:campaign:v1'),'legacy'); });
+test('withdrawn consent does not resurrect stale attribution', () => {const s=store();campaignAttributionV2(good,'granted',s);campaignAttributionV2('', 'denied',s); assert.deepEqual(campaignAttributionV2('', 'granted',s),{});});

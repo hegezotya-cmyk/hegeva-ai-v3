@@ -17,7 +17,11 @@ function exactMatch(labels) {
 // Designed to be called from existing conversion-tracking.ts after explicit consent.
 // No network, arbitrary URL, identities or mutation of the source app.
 export function campaignAttributionV2(search, consent, sessionStorage, options = {}) {
-  if (consent !== 'granted') return {};
+  if (consent !== 'granted') {
+    // Remove V2 attribution when consent is withdrawn; never touch V1 storage.
+    try { sessionStorage?.removeItem(STORAGE_KEY); } catch { /* blocked storage */ }
+    return {};
+  }
   const approved = resolveApprovedCampaign(search, APPROVED_CAMPAIGNS);
   if (approved) {
     try { sessionStorage?.setItem(STORAGE_KEY, JSON.stringify(approved)); } catch { /* storage may be blocked */ }
