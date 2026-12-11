@@ -14,6 +14,7 @@ const moduleRoot = join(appRoot, 'lib/growth-v2');
 const cases = [
   'growth-v2-campaign-safety.test.mjs',
   'growth-v2-seo-health-monitor.test.mjs',
+  'growth-v2-legacy-link-coverage.test.mjs',
 ];
 const offlineModules = [
   'approved-campaigns.mjs',
