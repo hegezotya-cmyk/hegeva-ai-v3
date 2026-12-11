@@ -38,12 +38,14 @@ export default function HomePage() {
     <AppShell>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <AcquisitionAttribution path="/" />
-      <main className={styles.home}>
-        <Hero />
-        <OutcomeLauncher />
-        <GrowthLoopPromo challengeEntry={HOMEPAGE_CHALLENGE_ENTRY} />
-        <FlagshipSections />
-        <ContactCta />
+      <main>
+        <div className={styles.home}>
+          <Hero />
+          <OutcomeLauncher />
+          <GrowthLoopPromo challengeEntry={HOMEPAGE_CHALLENGE_ENTRY} />
+          <FlagshipSections />
+          <ContactCta />
+        </div>
       </main>
     </AppShell>
   )
