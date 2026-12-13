@@ -52,4 +52,3 @@ check()
 assert.equal(window.Usercase.consented, false, "withdrawal must stop Usercase")
 
 console.log("Usercase consent audit passed: gated load, public-page scope, no duplicate script, withdrawal")
-
