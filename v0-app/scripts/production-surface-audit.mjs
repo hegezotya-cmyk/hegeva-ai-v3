@@ -24,4 +24,3 @@ assert.match(config, /https:\/\/checkout\.stripe\.com/, "CSP must preserve Strip
 assert.match(config, /connect-src[^"]*https:\/\/hegevaai\.co\.uk/, "CSP must preserve the public auth client origin")
 
 console.log("Production surface audit passed: Enterprise sitemap and CSP contract")
-
