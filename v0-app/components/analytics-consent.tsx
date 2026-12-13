@@ -16,6 +16,9 @@ const CLARITY_PROJECT_ID = process.env.NEXT_PUBLIC_CLARITY_PROJECT_ID || ""
 const POSTHOG_PROJECT_TOKEN = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN || ""
 const POSTHOG_HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || ""
 const CLARITY_PUBLIC_PATHS = ["/", "/pricing", "/ai-for-small-business", "/ai-business-assistant", "/quote-and-invoice-software", "/ai-for-trades", "/ai-for-electricians", "/for-electricians", "/for-builders", "/for-plumbers", "/for-cleaners", "/for-property-maintenance", "/for-consultants"]
+const USERCASE_PROJECT_ID = "88ca5034-77a6-4857-b21e-497196904204"
+const USERCASE_SCRIPT_ID = "hegeva-usercase"
+const USERCASE_CONSENT_KEY = "hegeva:usercase-consent:v1"
 const POSTHOG_EVENTS = new Set([
   "$pageview",
   "landing_page_view", "registration_start", "registration_submitted", "registration_completed", "email_verified",
@@ -44,20 +47,51 @@ declare global {
     dataLayer: unknown[]
     gtag?: (...args: unknown[]) => void
     clarity?: (...args: unknown[]) => void
+    Usercase?: { project?: string; requireConsent?: boolean; consented?: boolean; consent?: (granted: boolean) => void }
+    UsercaseInitialized?: boolean
     __hegevaConsentDefaulted?: boolean
   }
 }
 
 const copy = {
-  en: { title: "Your privacy choices", body: `With your permission, HEGEVA uses Google Analytics and PostHog EU to measure page visits and selected usage events.${CLARITY_PROJECT_ID ? " Microsoft Clarity may record interactions on public marketing pages; it is disabled on sign-in and workspace pages." : ""} We do not send business records, form content or advertising identifiers.`, accept: "Allow analytics", reject: "Essential only", manage: "Privacy choices", privacy: "Privacy notice" },
-  hu: { title: "Adatvédelmi beállítások", body: `Engedélyeddel a HEGEVA a Google Analytics és az EU-s PostHog segítségével méri az oldalmegtekintéseket és egyes használati eseményeket.${CLARITY_PROJECT_ID ? " A Microsoft Clarity a nyilvános marketingoldalak használatát rögzítheti; a bejelentkezési és munkaterületi oldalakon nem fut." : ""} Üzleti adatokat, űrlaptartalmat vagy reklámazonosítókat nem küldünk.`, accept: "Analytics engedélyezése", reject: "Csak szükséges", manage: "Adatvédelmi beállítások", privacy: "Adatvédelmi tájékoztató" },
-  de: { title: "Ihre Datenschutzauswahl", body: `Mit Ihrer Erlaubnis nutzt HEGEVA Google Analytics und PostHog EU, um Seitenaufrufe und ausgewählte Nutzungsereignisse zu messen.${CLARITY_PROJECT_ID ? " Microsoft Clarity kann Interaktionen auf öffentlichen Marketingseiten aufzeichnen; auf Anmelde- und Arbeitsbereichsseiten ist es deaktiviert." : ""} Geschäftsdaten, Formularinhalte und Werbe-IDs werden nicht gesendet.`, accept: "Analytics erlauben", reject: "Nur erforderlich", manage: "Datenschutzauswahl", privacy: "Datenschutzhinweis" },
-  fr: { title: "Vos choix de confidentialité", body: `Avec votre accord, HEGEVA utilise Google Analytics et PostHog EU pour mesurer les pages vues et certains événements d’utilisation.${CLARITY_PROJECT_ID ? " Microsoft Clarity peut enregistrer les interactions sur les pages marketing publiques ; il est désactivé sur les pages de connexion et de l’espace de travail." : ""} Aucune donnée métier, contenu de formulaire ou identifiant publicitaire n’est envoyé.`, accept: "Autoriser Analytics", reject: "Nécessaires uniquement", manage: "Choix de confidentialité", privacy: "Avis de confidentialité" },
-  es: { title: "Tus opciones de privacidad", body: `Con tu permiso, HEGEVA usa Google Analytics y PostHog EU para medir páginas vistas y algunos eventos de uso.${CLARITY_PROJECT_ID ? " Microsoft Clarity puede registrar interacciones en páginas públicas de marketing; está desactivado en las páginas de inicio de sesión y del espacio de trabajo." : ""} No enviamos datos empresariales, contenido de formularios ni identificadores publicitarios.`, accept: "Permitir Analytics", reject: "Solo necesarias", manage: "Opciones de privacidad", privacy: "Aviso de privacidad" },
+  en: { title: "Your privacy choices", body: `With your permission, HEGEVA uses Google Analytics and PostHog EU to measure visits and selected events. Usercase runs on public marketing pages only. Usercase collects page paths, clicks, scrolling, device/referrer details and form-field metadata, plus page changes for replay; it does not collect typed input and masks emails and digits. Free replays are deleted after 7 days; data is processed in South Korea. ${CLARITY_PROJECT_ID ? " Microsoft Clarity may record interactions on public marketing pages." : ""}`, accept: "Allow optional analytics", reject: "Essential only", manage: "Privacy choices", privacy: "Privacy notice" },
+  hu: { title: "Adatv�delmi be�ll�t�sok", body: `Enged�lyeddel a HEGEVA Google Analyticset �s EU-s PostHogot haszn�l a l�togat�sok �s kiv�lasztott esem�nyek m�r�s�re. A Usercase kiz�r�lag nyilv�nos marketingoldalakon fut. A Usercase oldal�tvonalakat, kattint�sokat, g�rget�st, eszk�z- �s hivatkoz�si adatokat, urlapmezo-metaadatokat �s oldalv�ltoz�sokat r�gz�t; a be�rt sz�veget nem gyujti, az e-mail-c�meket �s sz�mokat maszkolja. Az ingyenes felv�telek 7 nap ut�n t�rlodnek; az adatkezel�s D�l-Kore�ban t�rt�nik. ${CLARITY_PROJECT_ID ? " A Microsoft Clarity is r�gz�thet interakci�kat a nyilv�nos marketingoldalakon." : ""}`, accept: "V�laszthat� analitika enged�lyez�se", reject: "Csak sz�ks�ges", manage: "Adatv�delmi be�ll�t�sok", privacy: "Adatv�delmi t�j�koztat�" },
+  de: { title: "Ihre Datenschutzauswahl", body: `Mit Ihrer Erlaubnis nutzt HEGEVA Google Analytics und PostHog EU zur Messung von Besuchen und ausgew�hlten Ereignissen. Usercase l�uft nur auf �ffentlichen Marketingseiten. Usercase erfasst Seitenpfade, Klicks, Scrollen, Ger�te- und Verweisdaten, Formularfeld-Metadaten und Seiten�nderungen; eingegebene Inhalte werden nicht erfasst, E-Mails und Ziffern maskiert. Kostenlose Aufzeichnungen werden nach 7 Tagen gel�scht; Daten werden in S�dkorea verarbeitet. ${CLARITY_PROJECT_ID ? " Microsoft Clarity kann ebenfalls Interaktionen auf �ffentlichen Marketingseiten aufzeichnen." : ""}`, accept: "Optionale Analyse erlauben", reject: "Nur erforderlich", manage: "Datenschutzauswahl", privacy: "Datenschutzhinweis" },
+  fr: { title: "Vos choix de confidentialit�", body: `Avec votre accord, HEGEVA utilise Google Analytics et PostHog EU pour mesurer les visites et certains �v�nements. Usercase fonctionne uniquement sur les pages marketing publiques. Usercase collecte les pages visit�es, clics, d�filement, donn�es d'appareil et de provenance, m�tadonn�es des champs et changements de page ; le texte saisi n'est pas collect� et les e-mails et chiffres sont masqu�s. Les replays gratuits sont supprim�s apr�s 7 jours ; les donn�es sont trait�es en Cor�e du Sud. ${CLARITY_PROJECT_ID ? " Microsoft Clarity peut �galement enregistrer les interactions sur ces pages." : ""}`, accept: "Autoriser les mesures facultatives", reject: "N�cessaires uniquement", manage: "Choix de confidentialit�", privacy: "Avis de confidentialit�" },
+  es: { title: "Tus opciones de privacidad", body: `Con tu permiso, HEGEVA usa Google Analytics y PostHog EU para medir visitas y eventos seleccionados. Usercase funciona solo en p�ginas p�blicas de marketing. Usercase recopila rutas, clics, desplazamientos, datos del dispositivo y procedencia, metadatos de formularios y cambios de p�gina; no recopila lo que escribes y enmascara correos y d�gitos. Las grabaciones gratuitas se eliminan tras 7 d�as; los datos se procesan en Corea del Sur. ${CLARITY_PROJECT_ID ? " Microsoft Clarity tambi�n puede registrar interacciones en estas p�ginas." : ""}`, accept: "Permitir anal�tica opcional", reject: "Solo necesarias", manage: "Opciones de privacidad", privacy: "Aviso de privacidad" },
 } as const
 
 function hasAnalyticsConsent() {
   try { return localStorage.getItem(CONSENT_KEY) === "granted" } catch { return false }
+}
+
+function hasUsercaseConsent() {
+  try { return localStorage.getItem(USERCASE_CONSENT_KEY) === "granted" } catch { return false }
+}
+
+function enableUsercase() {
+  const allowed = hasUsercaseConsent() && CLARITY_PUBLIC_PATHS.includes(window.location.pathname)
+  if (!allowed) {
+    window.Usercase?.consent?.(false)
+    return
+  }
+  const usercase = window.Usercase || (window.Usercase = {})
+  usercase.project = USERCASE_PROJECT_ID
+  usercase.requireConsent = true
+  usercase.consent = usercase.consent || ((granted: boolean) => { usercase.consented = granted !== false })
+  usercase.consent(true)
+  if (window.UsercaseInitialized || document.getElementById(USERCASE_SCRIPT_ID)) return
+  window.UsercaseInitialized = true
+  const script = document.createElement("script")
+  script.id = USERCASE_SCRIPT_ID
+  script.type = "text/javascript"
+  script.async = true
+  script.src = "https://app.usercase.io/plugin/1.0.1/eb-plugin-web.js"
+  script.onerror = () => {
+    window.UsercaseInitialized = false
+    script.remove()
+  }
+  document.head.appendChild(script)
 }
 
 function safePostHogPath(path: string) {
@@ -207,7 +241,11 @@ export function AnalyticsConsent() {
   useEffect(() => {
     queueConsentDefault()
     const saved = localStorage.getItem(CONSENT_KEY)
-    if (saved === "granted") { setConsent("granted"); enableAnalytics() }
+    if (saved === "granted") {
+      setConsent("granted")
+      enableAnalytics()
+      if (localStorage.getItem(USERCASE_CONSENT_KEY) === null) setOpen(true)
+    }
     else if (saved === "denied") setConsent("denied")
     else setOpen(true)
   }, [])
@@ -245,7 +283,10 @@ export function AnalyticsConsent() {
   }, [])
 
   useEffect(() => {
-    if (consent !== "granted") return
+    if (consent !== "granted") {
+      enableUsercase()
+      return
+    }
     // Keep the standard GA4 page_view in the same consented lifecycle that emits
     // the proven acquisition events. This avoids a first-consent effect race.
     const pageReferrer = firstPageReferrerSent.current
@@ -253,6 +294,7 @@ export function AnalyticsConsent() {
       : analyticsReferrerOrigin(document.referrer, window.location.origin)
     currentPageReferrer.current = pageReferrer
     enableAnalytics(pageReferrer)
+    enableUsercase()
     if (PUBLIC_ANALYTICS_PATHS.includes(pathname) && lastPageView.current !== pathname) {
       lastPageView.current = pathname
       firstPageReferrerSent.current = true
@@ -309,6 +351,7 @@ export function AnalyticsConsent() {
 
   const choose = (next: Exclude<Consent, null>) => {
     localStorage.setItem(CONSENT_KEY, next)
+    localStorage.setItem(USERCASE_CONSENT_KEY, next)
     if (GROWTH_V2_SHADOW && next === "denied") {
       try { browserCampaignAttributionV2(window, window.localStorage, window.sessionStorage) }
       catch { /* V1 consent denial must still complete. */ }
@@ -316,12 +359,14 @@ export function AnalyticsConsent() {
     setConsent(next)
     setOpen(false)
     if (next === "granted") enableAnalytics()
+    if (next === "granted") enableUsercase()
     else {
       sessionStorage.removeItem("hegeva:campaign:v1")
       sessionStorage.removeItem(PENDING_CTA_KEY)
       clearReferralAttribution()
       window.gtag?.("consent", "update", { analytics_storage: "denied" })
       window.clarity?.("consentv2", { ad_Storage: "denied", analytics_Storage: "denied" })
+      window.Usercase?.consent?.(false)
       posthogClient?.opt_out_capturing()
     }
   }
@@ -339,3 +384,4 @@ export function AnalyticsConsent() {
     {!open && consent && <button type="button" onClick={() => setOpen(true)} className="fixed bottom-3 left-3 z-[90] rounded-full border border-border bg-background/90 px-3 py-2 text-xs font-semibold text-muted-foreground shadow-lg backdrop-blur hover:text-foreground">{text.manage}</button>}
   </>
 }
+
