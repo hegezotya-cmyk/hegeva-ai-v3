@@ -515,8 +515,10 @@ async function releaseStripeEvent(env, eventId) {
     .run();
 }
 
-async function reconcileTestPrice(env, event, claim) {
-  if (getLedgerPaymentMode(env) !== "test" || event.livemode !== false ||
+async function reconcileStripePrice(env, event, claim) {
+  const mode = getLedgerPaymentMode(env);
+  if (!((mode === "test" && event.livemode === false) ||
+        (mode === "live" && event.livemode === true)) ||
       !["customer.subscription.updated", "invoice.paid"].includes(claim.eventType)) return null;
   const obj = event.data.object;
   if (claim.eventType === "customer.subscription.updated" && obj.status !== "active") return null;
@@ -527,7 +529,11 @@ async function reconcileTestPrice(env, event, claim) {
     "SELECT stripeCustomerId, stripeSubscriptionId FROM stripe_customers WHERE userId = ?1"
   ).bind(claim.userId).first();
   // The first invoice can arrive before Checkout establishes a subscription.
-  if (!binding?.stripeSubscriptionId && claim.eventType === "invoice.paid") return null;
+  if (!binding?.stripeSubscriptionId) {
+    if (claim.eventType === "invoice.paid") return null;
+    // A known customer can be waiting for Checkout to bind the subscription.
+    if (binding) throw new Error("Subscription binding not ready");
+  }
   const ignored = {received:true, verified:true, ignored:true, entitlementChanged:false};
   if (binding?.stripeCustomerId !== customer || binding.stripeSubscriptionId !== sub) return ignored;
   const current = await fetchStripeSubscriptionSnapshot(env, sub, customer);
@@ -719,21 +725,7 @@ async function handleStripeWebhook(request, env, ctx) {
   }
 
   if (!claim.claimed) {
-    const duplicateCanRefreshBillingIdentity = paymentMode !== "test" && (
-      claim.eventType === "checkout.session.completed" ||
-      claim.eventType === "invoice.paid");
-
-    if (duplicateCanRefreshBillingIdentity) {
-      try {
-        await syncStripeBillingIdentity(env, event, claim);
-      } catch (error) {
-        console.error("HEGEVA_REQUEST_FAILURE", {
-          reason: "stripe_duplicate_billing_identity_refresh_failed",
-          errorName: error instanceof Error ? error.name : "UnknownError",
-        });
-      }
-    }
-
+    // A replay must not restore a superseded subscription binding.
     return Response.json({
       received: true,
       verified: true,
@@ -742,7 +734,7 @@ async function handleStripeWebhook(request, env, ctx) {
       eventType: claim.eventType,
       entitlementChanged: false,
       ignored: true,
-      billingIdentityRefreshed: duplicateCanRefreshBillingIdentity,
+      billingIdentityRefreshed: false,
     });
   }
 
@@ -761,7 +753,7 @@ async function handleStripeWebhook(request, env, ctx) {
       return Response.json(responseData);
     }
 
-    if (paymentMode === "test" && claim.userId &&
+    if (claim.userId &&
         claim.eventType.startsWith("customer.subscription.")) {
       const obj = event.data.object;
       const binding = await env.DB.prepare(
@@ -775,7 +767,7 @@ async function handleStripeWebhook(request, env, ctx) {
       }
     }
 
-    const priceResult = await reconcileTestPrice(env, event, claim);
+    const priceResult = await reconcileStripePrice(env, event, claim);
     if (priceResult) {
       await finalizeStripeEvent(env, claim.eventId, priceResult);
       return Response.json(priceResult);
@@ -887,3 +879,4 @@ export default Sentry.withSentry(
   }),
   hegevaLedgerWorker,
 );
+
