@@ -515,6 +515,45 @@ async function releaseStripeEvent(env, eventId) {
     .run();
 }
 
+async function reconcileTestPrice(env, event, claim) {
+  if (getLedgerPaymentMode(env) !== "test" || event.livemode !== false ||
+      !["customer.subscription.updated", "invoice.paid"].includes(claim.eventType)) return null;
+  const obj = event.data.object;
+  if (claim.eventType === "customer.subscription.updated" && obj.status !== "active") return null;
+  const sub = stripeSubscriptionId(claim.eventType, obj);
+  const customer = stripeObjectId(obj.customer, "cus_");
+  if (!sub || !customer || !claim.userId) return null;
+  const binding = await env.DB.prepare(
+    "SELECT stripeCustomerId, stripeSubscriptionId FROM stripe_customers WHERE userId = ?1"
+  ).bind(claim.userId).first();
+  // The first invoice can arrive before Checkout establishes a subscription.
+  if (!binding?.stripeSubscriptionId && claim.eventType === "invoice.paid") return null;
+  const ignored = {received:true, verified:true, ignored:true, entitlementChanged:false};
+  if (binding?.stripeCustomerId !== customer || binding.stripeSubscriptionId !== sub) return ignored;
+  const current = await fetchStripeSubscriptionSnapshot(env, sub, customer);
+  if (!current) throw new Error("Subscription lookup failed");
+  if (current.metadata?.userId !== claim.userId || current.status !== "active" ||
+      current.pending_update || current.items?.has_more || current.items?.data?.length !== 1) return ignored;
+  const item = current.items.data[0];
+  const price = item.price?.id;
+  const premium = env.STRIPE_PREMIUM_PRICE_ID?.trim();
+  const pro = env.STRIPE_PRO_PRICE_ID?.trim();
+  if (!premium || !pro || premium === pro || ![premium, pro].includes(price) ||
+      item.quantity !== 1) throw new Error("Unmapped subscription price");
+  const plan = price === pro ? "pro" : "premium";
+  const result = await env.DB.prepare(`
+    UPDATE user_plans SET plan = ?1, updatedAt = ?2
+      WHERE userId = ?3 AND (updatedAt IS NULL OR updatedAt <= ?2)
+      AND EXISTS (SELECT 1 FROM stripe_customers WHERE userId = ?3
+        AND stripeCustomerId = ?4 AND stripeSubscriptionId = ?5)
+  `).bind(plan,claim.eventCreatedAt,claim.userId,customer,sub).run();
+  if (!result.meta?.changes) return ignored;
+  await syncStripeBillingIdentity(env, event, claim);
+  await env.DB.prepare("UPDATE stripe_webhook_events SET plan = ?1 WHERE eventId = ?2")
+    .bind(plan,claim.eventId).run();
+  return {...ignored, ignored:false, entitlementChanged:true, resultingPlan:plan};
+}
+
 async function downgradeTerminalSubscription(env, event, claim) {
   if (
     claim?.eventType !== "customer.subscription.updated" ||
@@ -620,6 +659,15 @@ async function handleStripeWebhook(request, env, ctx) {
     );
   }
 
+  if (paymentMode === "test") {
+    const source = extractMetadata(event.type, event.data?.object)?.hegevaTestScope;
+    const local = String(env.HEGEVA_TEST_SCOPE || "").trim();
+    const scopes = ["isolated", "legacy"];
+    if (scopes.includes(source) && scopes.includes(local) && source !== local) {
+      return Response.json({received:true, verified:true, ignored:true, foreignTestScope:true});
+    }
+  }
+
   if (deletedUserWebhookGuardEnabled(env)) {
     try {
       const disposition = await dispositionForDeletedTestUser({
@@ -671,9 +719,9 @@ async function handleStripeWebhook(request, env, ctx) {
   }
 
   if (!claim.claimed) {
-    const duplicateCanRefreshBillingIdentity =
+    const duplicateCanRefreshBillingIdentity = paymentMode !== "test" && (
       claim.eventType === "checkout.session.completed" ||
-      claim.eventType === "invoice.paid";
+      claim.eventType === "invoice.paid");
 
     if (duplicateCanRefreshBillingIdentity) {
       try {
@@ -711,6 +759,26 @@ async function handleStripeWebhook(request, env, ctx) {
       };
       await finalizeStripeEvent(env, claim.eventId, responseData);
       return Response.json(responseData);
+    }
+
+    if (paymentMode === "test" && claim.userId &&
+        claim.eventType.startsWith("customer.subscription.")) {
+      const obj = event.data.object;
+      const binding = await env.DB.prepare(
+        "SELECT stripeCustomerId, stripeSubscriptionId FROM stripe_customers WHERE userId = ?1"
+      ).bind(claim.userId).first();
+      if (binding?.stripeSubscriptionId &&
+          (binding.stripeSubscriptionId !== obj.id || binding.stripeCustomerId !== stripeObjectId(obj.customer, "cus_"))) {
+        const ignored = {received:true, verified:true, ignored:true, entitlementChanged:false};
+        await finalizeStripeEvent(env, claim.eventId, ignored);
+        return Response.json(ignored);
+      }
+    }
+
+    const priceResult = await reconcileTestPrice(env, event, claim);
+    if (priceResult) {
+      await finalizeStripeEvent(env, claim.eventId, priceResult);
+      return Response.json(priceResult);
     }
 
     await syncStripeBillingIdentity(env, event, claim);

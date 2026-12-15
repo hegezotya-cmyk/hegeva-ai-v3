@@ -1235,6 +1235,15 @@ async function createStripeCheckoutSession(
     "mode",
     "subscription"
   );
+  const testScope = String(env.HEGEVA_TEST_SCOPE || "").trim();
+  if (getPaymentMode(env) === "test" && ["isolated", "legacy"].includes(testScope)) {
+    form.set("metadata[hegevaTestScope]", testScope);
+    form.set("subscription_data[metadata][hegevaTestScope]", testScope);
+  }
+  if (getPaymentMode(env) === "test") {
+    form.set("automatic_tax[enabled]", "true");
+    form.set("managed_payments[enabled]", "false");
+  }
 
   form.set(
     "managed_payments[enabled]",
@@ -1449,6 +1458,15 @@ async function createStripeTopUpCheckoutSession(request, env, user, pack) {
 
   const form = new URLSearchParams();
   form.set("mode", "payment");
+  const testScope = String(env.HEGEVA_TEST_SCOPE || "").trim();
+  if (getPaymentMode(env) === "test" && ["isolated", "legacy"].includes(testScope)) {
+    form.set("metadata[hegevaTestScope]", testScope);
+    form.set("payment_intent_data[metadata][hegevaTestScope]", testScope);
+  }
+  if (getPaymentMode(env) === "test") {
+    form.set("automatic_tax[enabled]", "true");
+    form.set("managed_payments[enabled]", "false");
+  }
   form.set("line_items[0][price]", pack.priceId);
   form.set("line_items[0][quantity]", "1");
   form.set("client_reference_id", String(user.id));
