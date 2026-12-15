@@ -64,3 +64,17 @@ jobs:
 
       - name: OpenNext Cloudflare build
         run: npm run cf:build
+
+      - name: Install worker dependencies
+        working-directory: .
+        run: npm ci
+
+      - name: Offline Stripe candidate checks
+        working-directory: .
+        run: node scripts/check-stripe-live-mocked.mjs
+
+      - name: Worker syntax and staging dry run
+        working-directory: .
+        run: |
+          node --check src/index-ledger.js
+          npx --no-install wrangler deploy --dry-run --config wrangler.staging.jsonc

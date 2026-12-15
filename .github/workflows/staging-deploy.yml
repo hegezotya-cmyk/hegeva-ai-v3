@@ -8,7 +8,7 @@ on:
         required: true
         default: "check"
         type: choice
-        options: [check, asset-probe, metadata-probe, deploy-api, deploy-api-no-migrate, deploy-ui, smoke, full]
+        options: [check, asset-probe, metadata-probe, deploy-api, deploy-api-no-migrate, deploy-ui, smoke, full, isolated-api]
 
 permissions:
   contents: read
@@ -81,7 +81,7 @@ jobs:
 
   deploy:
     needs: [verify, preflight]
-    if: ${{ inputs.stage != 'check' && inputs.stage != 'asset-probe' && inputs.stage != 'metadata-probe' }}
+    if: ${{ inputs.stage != 'check' && inputs.stage != 'isolated-api' && inputs.stage != 'asset-probe' && inputs.stage != 'metadata-probe' }}
     runs-on: ubuntu-latest
     environment: staging
     env:
@@ -185,3 +185,42 @@ jobs:
       - run: node scripts/staging-metadata-probe-test.mjs
       - name: Read staging metadata status only
         run: node --input-type=module -e 'import { probe } from "./scripts/staging-metadata-probe.mjs"; const result = await probe(process.env.CLOUDFLARE_ACCOUNT_ID || "", process.env.CLOUDFLARE_API_TOKEN || ""); console.log(JSON.stringify(result)); if (result.some(x => x.status !== 200)) process.exitCode = 1;'
+
+  isolated-api:
+    if: ${{ inputs.stage == 'isolated-api' && github.ref == 'refs/heads/fix/stripe-staging-scope-20261215' }}
+    needs: [verify, preflight]
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node scripts/check-stripe-staging-plan.mjs
+      - name: Verify isolated API target
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {readFileSync} from 'node:fs'
+          const cfg=JSON.parse(readFileSync('wrangler.stripe-isolated-staging.jsonc','utf8'))
+          assert.equal(cfg.name,'hegeva-ai-v3-staging')
+          assert.equal(cfg.vars.PAYMENT_MODE,'test')
+          assert.equal(cfg.vars.HEGEVA_TEST_SCOPE,'isolated')
+          assert.equal(cfg.vars.EMAIL_DELIVERY_ENABLED,'disabled')
+          assert.equal(cfg.vars.PUBLIC_APP_URL,'https://hegeva-ai-v3-v0-staging.hegeva-ai-v3-staging.workers.dev')
+          assert.equal(cfg.d1_databases.length,1)
+          assert.equal(cfg.d1_databases[0].database_id,'9d524f9b-3277-48d0-9fa7-15c5bdc42590')
+          assert(!cfg.routes && !cfg.route && !cfg.triggers && !cfg.account_id)
+          JS
+          ./node_modules/.bin/wrangler deploy --dry-run --config wrangler.stripe-isolated-staging.jsonc
+      - name: Deploy isolated test API only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: "507377c4fc90e57db7eaa9b122f6b50d"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.HEGEVA_ISOLATED_STAGING_WORKER_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          ./node_modules/.bin/wrangler deploy --config wrangler.stripe-isolated-staging.jsonc
