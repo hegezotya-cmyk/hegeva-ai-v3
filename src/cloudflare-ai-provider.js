@@ -17,8 +17,20 @@ const ASSISTANT_LANGUAGE_POLICIES = Object.freeze({
   es: "Respond in Spanish.",
 })
 // Match standalone product guidance only. Mixed requests may need workspace facts.
-const HUNGARIAN_INVOICE_DRAFT_HOW_TO = /^elfogadott,? crm-ügyfélhez kapcsolt ajánlatból hogyan készül számlapiszkozat(?: a hegeva-ban)?\?(?: magyarul válaszolj\.?)?$/iu
-const HUNGARIAN_INVOICE_DUE_DATE_QUESTION = /^mi a pontos fizetési határidő,? ha nincs megadva a kiállítás dátuma és a megállapodott fizetési feltétel\?(?: magyarul válaszolj\.?)?$/iu
+const HUNGARIAN_INVOICE_DRAFT_HOW_TO = [
+  /^elfogadott,? crm-ügyfélhez kapcsolt ajánlatból hogyan készül számlapiszkozat(?: a hegeva-ban)?$/iu,
+  /^hogyan (?:készíthetek|készítsek|készítek|csinálhatok|csinálok) (?:számlát|számlapiszkozatot) (?:az |egy )?elfogadott ajánlatból(?: a hegeva-ban)?$/iu,
+  /^hogyan lesz (?:az |egy )?elfogadott ajánlatból számlapiszkozat(?: a hegeva-ban)?$/iu,
+]
+const HUNGARIAN_INVOICE_DUE_DATE_QUESTION = [
+  /^mi a pontos fizetési határidő,? ha nincs megadva a kiállítás dátuma és a megállapodott fizetési feltétel$/iu,
+  /^hogyan számoljam ki a fizetési határidőt,? ha nem tudom a kiállítási dátumot és a fizetési feltételt$/iu,
+]
+
+function normalizeInvoiceQuestion(prompt) {
+  return prompt.normalize("NFC").trim().replace(/\s+/gu, " ")
+    .replace(/\? magyarul válaszolj[.!]?$/iu, "?").replace(/\?$/u, "")
+}
 const X10_STUDIO_SYSTEM_PROMPT = "You are HEGEVA X10 App Studio. Build a complete, safe, self-contained HTML app that follows the user's requested domain and requirements. Return only the requested artifact. Use the requested language. Never claim integrations or remote persistence that are not implemented."
 const ASSISTANT_INTERRUPTION_MESSAGES = Object.freeze({
   en: "The answer was interrupted. Please ask again more briefly.",
@@ -232,7 +244,7 @@ export function buildWorkersAiProjection({ operation, locale, prompt, workspaceC
   const boundedPrompt = prompt.trim().slice(0, 8_000)
   if (!boundedPrompt || /(?:https?:\/\/|javascript:|<\/?[a-z]|\b(?:tool|deploy|execute)\b)/i.test(boundedPrompt)) return null
   const safeStudioProfile = operation === "assistant" && appStudioProfile === "x10" ? "x10" : undefined
-  const invoiceDraftHowTo = HUNGARIAN_INVOICE_DRAFT_HOW_TO.test(boundedPrompt)
+  const invoiceDraftHowTo = HUNGARIAN_INVOICE_DRAFT_HOW_TO.some(pattern => pattern.test(normalizeInvoiceQuestion(boundedPrompt)))
   return {
     schemaVersion: "0.1",
     operation,
@@ -361,11 +373,11 @@ export async function invokeAssistantWorkersAiText(env, projection, { tier, sign
   // Keep admission and credit settlement on the existing Standard path.
   // Only standalone product questions qualify for reviewed static guidance.
   if (tier.id === "standard" && projection.appStudioProfile !== "x10") {
-    const question = projection.prompt.trim().replace(/\s+/gu, " ").normalize("NFC")
+    const question = normalizeInvoiceQuestion(projection.prompt)
     let response
-    if (HUNGARIAN_INVOICE_DRAFT_HOW_TO.test(question)) {
+    if (HUNGARIAN_INVOICE_DRAFT_HOW_TO.some(pattern => pattern.test(question))) {
       response = "Az Invoices & quotes felületen nyisd meg az elfogadott, CRM-ügyfélhez kapcsolt ajánlatot, és kattints a Create invoice gombra. Ezzel számlapiszkozat készül automatikus kiküldés nélkül."
-    } else if (HUNGARIAN_INVOICE_DUE_DATE_QUESTION.test(question)) {
+    } else if (HUNGARIAN_INVOICE_DUE_DATE_QUESTION.some(pattern => pattern.test(question))) {
       response = "Mi a számla kiállításának dátuma, és milyen fizetési feltételben állapodtatok meg?"
     }
     if (response) {
