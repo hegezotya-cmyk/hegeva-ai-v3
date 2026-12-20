@@ -69,6 +69,7 @@ jobs:
 
       - name: Assistant Responses and credit settlement regressions
         run: |
+          node v0-app/scripts/assistant-hegeva-identity-audit.mjs
           node --test v0-app/scripts/assistant-responses-api-test.mjs
           node v0-app/scripts/assistant-economics-v1-audit.mjs
           node v0-app/scripts/assistant-dual-model-cost-boundary-audit.mjs
