@@ -18,8 +18,11 @@ env:
   NEXT_PUBLIC_GA_MEASUREMENT_ID: ${{ vars.STAGING_GA_MEASUREMENT_ID }}
   NEXT_PUBLIC_GA_DEBUG_MODE: enabled
   NEXT_PUBLIC_CLARITY_PROJECT_ID: ""
-  NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: ""
-  NEXT_PUBLIC_POSTHOG_HOST: ""
+  # Staging-only analytics destination. Never reuse the production PostHog
+  # secrets here: test events must not reach production analytics. The host is
+  # not a secret; the consent component requires this exact EU address.
+  NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: ${{ secrets.STAGING_POSTHOG_PROJECT_KEY }}
+  NEXT_PUBLIC_POSTHOG_HOST: https://eu.i.posthog.com
   NEXT_PUBLIC_GROWTH_V2_SHADOW_ENABLED: ${{ vars.STAGING_GROWTH_V2_SHADOW_ENABLED || '0' }}
 
 concurrency:

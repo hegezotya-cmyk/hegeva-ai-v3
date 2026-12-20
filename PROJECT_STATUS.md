@@ -1,23 +1,40 @@
-# Growth Engine V2 status — 11 December 2026
+# HEGEVA release status — 20 December 2026
 
 ## Baseline
 
-- PR #174 is open and Draft at `410c4ec6bb3f27939163bafc1ad576263bfa7b9d`, targeting `v0-rebuild` at `459e3387b1c9dd7f0600c12f6424c059cb7e0c05`.
-- Three GitHub checks on that original PR HEAD succeeded. They do not cover the local changes below.
-- This isolated checkout preserves the owner's modified `v0-rebuild` worktree separately. The tested candidate is committed locally on `feature/growth-engine-v2`; a branch push was rejected by automatic approval review because push and resulting CI require explicit owner approval under the standing restriction. GitHub was read again after rejection: PR HEAD remained `410c4ec6bb3f27939163bafc1ad576263bfa7b9d`, Draft and open. No PR push, merge, staging deployment or production deployment has occurred from this checkout.
+- Latest commit on `v0-rebuild`: `f03bcd1bb5478df56290466658f9832e39c008bd` (2026-12-18), merge of PR #178 (allow Usercase WebSocket in CSP `connect-src`). GitHub reports its check runs as passed.
+- Since the previous status (11 December): PR #174 (Growth Engine V2 modules), #175 (homepage visual contract), #176 (consent-gated Usercase analytics), #177 (Stripe lifecycle release candidate) and #178 merged into `v0-rebuild`.
+- No remote branch has a newer commit than `v0-rebuild`.
 
-## Local candidate and evidence
+## Local verification (20 December 2026, Windows, Node v22.23.2, npm 10.9.8)
 
-- Staging-only, default-disabled V2 shadow reader is wired into the consent component. It uses a separate session key and never emits its own GA4/PostHog event; V1 remains the event source. Withdrawal synchronously clears V2 data in the enabled candidate.
-- Blocked session storage now fails closed. Local Growth V2 offline gate: **67/67 passed**. `npx tsc --noEmit`: passed. Staging-flagged `npm run build`: passed before the later canonical additions.
-- Initial v0-app `npm ci` installed 660 packages and reported **14 vulnerabilities (1 critical, 4 high, 9 moderate)**. An in-range `npm audit fix` changed the isolated v0-app lockfile; exact-lock `npm ci` then installed 674 packages. A subsequent `npm audit --audit-level=high` exited 0 with **4 moderate** OpenNext/Terser dependency-chain findings. npm's suggested `--force` remediation would downgrade OpenNext to a breaking release and was not applied. The root lockfile was also updated in range: exact-lock root `npm ci` and `npm audit --audit-level=high` reported **0 vulnerabilities**.
-- After those locked dependency changes, the Growth V2 offline gate passed **67/67**, and the staging-flagged Next.js build exited 0. The generated `/pricing` HTML contains `https://hegevaai.co.uk/pricing` as its canonical. Root staging isolation audit and `npm run worker:check` exited 0. The first OpenNext attempt failed because Codex supplied a malformed sandbox TEMP URL; a retry with a workspace-local TEMP succeeded and staged static HTML. No remote build or workflow has run for these edits.
-- Read-only staging GET checks: homepage, `/robots.txt`, `/sitemap.xml`, `/challenge` and `/pricing` returned 200. `/challenge` had its own canonical URL; `/pricing` inherited the homepage canonical. A local `/pricing` route layout was added to correct that confirmed metadata issue. `/contact` and `/enterprise` already have dedicated canonical metadata and were left unchanged. The deployed staging response is unchanged.
+- `npm ci` (root): passed, 117 packages, 0 vulnerabilities.
+- `npm ci` (`v0-app`, exact lockfile): passed, 674 packages, 5 moderate advisories reported by npm.
+- `npx tsc --noEmit` (`v0-app`): passed.
+- `npm run build` (`v0-app`, `next build`): passed; all routes compiled.
+- `npm run worker:check`: passed (all checks and 13/13 Core tests).
+- `npm run deploy:dry-run`: passed; Wrangler loaded the Worker configuration.
+- `npm audit` (`v0-app`): 5 moderate, 0 high, 0 critical. Findings are in the OpenNext tool chain (`@opennextjs/cloudflare` -> `@opennextjs/aws` -> `@node-minify/terser` -> `terser`, plus `semver`). npm's suggested remediation is a breaking downgrade of `@opennextjs/cloudflare` to 0.2.1 and was not applied.
+- Not run locally: staging checks, browser/E2E tests.
+- `npm run release:check`: passed (exit 0) on 2026-12-20. This ran `worker:check`, local D1 migrations, `deploy:dry-run`, the full `audit:roadmap` suite, `tsc --noEmit`, `next build` and the OpenNext `cf:build` (`.open-next/worker.js` produced, static HTML staged).
+
+## Open pull requests (60)
+
+- 52 are Draft. 25 target `v0-rebuild`; the rest target old integration/growth/recovery branches from September–November.
+- Ready and mergeable into `v0-rebuild` (clean, not Draft): #168 (Hungarian invoice paraphrases + Assistant identity CI), #157 (Client Portal staging log privacy check in PR build). Both are waiting for owner review.
+- Ready but conflicting with `v0-rebuild`: #115 (privacy-first staging Sentry monitoring).
+- Older ready PRs against old base branches: #95, #38, #11, #12, #13.
+- Detailed triage: `docs/release/open-pr-triage-2026-12-20.md`.
 
 ## Release blockers
 
-- The modified branch has not been pushed or staged. Explicit owner approval for the exact feature-branch push and its free public-repository CI checks is required before the new commit can be verified in GitHub. Actual V2 browser consent, seven short-link, GA4/PostHog parity, registration, customer/quote/invoice, Stripe TEST, desktop/mobile and security E2E tests remain unverified.
-- Staging workflow currently leaves PostHog token and host empty. No live PostHog parity is possible until a separate isolated staging destination is verified and configured. Never send test events to production analytics.
-- Dependency advisories must be resolved or explicitly assessed and the exact lockfile retested. Build, OpenNext, CI and SEO responses must be rerun after final local edits.
-- Published external campaign links, seven historical exceptions, staging/production binding isolation and rollback require owner sign-off. The 39/39 count describes source-defined routes only.
-- **NO-GO** for production. Present exact PR SHA, deployment target and rollback for final owner approval only after all mandatory staging gates pass.
+1. **Fresh staging verification is missing.** The V2 browser consent, seven short-link, GA4/PostHog parity, registration, customer/quote/invoice, Stripe TEST, desktop/mobile and security E2E checks have not been executed on the current code.
+2. **Staging analytics configuration is prepared but not yet deployed.** On 2026-12-20 the `staging` environment secret `STAGING_POSTHOG_PROJECT_KEY` was set to the token of a new isolated PostHog EU project ("HEGEVA Staging", project ID 409923, account `hegevaai85@gmail.com`). The staging workflow reads this secret and uses the host `https://eu.i.posthog.com` (the consent component requires this exact address). The workflow change must be merged and the staging UI deployed before the staging site sends any PostHog events. Live PostHog parity can then be measured in this separate project.
+3. **Growth Engine V2 is not approved for activation.** `v0-app/docs/growth-v2-staging-verification.md` lists nine staging browser scenarios that are still unexecuted and requires explicit owner approval before activation.
+4. **Dependency advisories.** 5 moderate findings in the `v0-app` OpenNext tool chain remain open; remediation needs either an upstream fix in a compatible release or an explicit risk assessment.
+5. **Owner sign-off is required** for published external campaign links, the seven historical three-UTM redirects, staging/production binding isolation and rollback.
+
+## Decision
+
+- **NO-GO** for production release until the staging gates above pass and the owner approves the release.
+- Next recommended steps: review/merge #168 and #157, resolve or drop the stale Draft PRs, run the full `release:check` and the staging E2E suite with test credentials, then re-evaluate blockers.
