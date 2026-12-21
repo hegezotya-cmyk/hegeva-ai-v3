@@ -18,26 +18,28 @@ Since the 20 December triage (`docs/release/open-pr-triage-2026-12-20.md`), thes
 
 No open PR was closed since 20 December.
 
-## 1. Close candidates (superseded or empty)
+## Closure pass (21 December 2026, owner-approved)
 
-| PR | Title | Reason |
-|----|-------|--------|
-| #100 | Add consented staging-only PostHog analytics | Superseded by merged #179 (isolated staging PostHog project) |
-| #117 | [Draft] Reduce V0 app dependency vulnerabilities | Superseded by merged #191; `npm audit` in `v0-app` reports 0 vulnerabilities |
-| #118 | Investigate staging verify job failure | No file changes; the Sentry scrubber test expectation was a one-off failure |
-| #92 | fix(staging): prevent duplicate Stripe subscription Checkout | Core 409 `alreadySubscribed` guard merged via #188; the extra checkout lock/concurrency workflow needs a quick check before closing |
-| #86 | security: patch dependencies, repair Better Auth origin and gate release | Dependency part superseded by #191; review the Better Auth origin and release gate parts, refresh only if still needed |
+36 stale or superseded PRs were closed with an explanatory comment: #100, #117, #118, #86, #13, #12, #11 and the 29 old-base drafts (#147, #106, #105, #104, #103, #99, #98, #96, #94, #93, #91, #40, #39, #29, #28, #27, #26, #25, #24, #23, #22, #21, #20, #19, #18, #17, #16, #15, #14).
 
-## 2. Ready PRs (6)
+Open PR count after the closure pass: **22** — 19 Draft, 3 ready (#115, #95, #38); 19 target `v0-rebuild`, 3 target old base branches (#38, #92, #95).
+
+#92 was checked before closing and stays open: apart from the 409 guard already merged via #188, it adds an in-flight D1 `stripe_checkout_lock` (5-minute concurrency lock) that is not in `v0-rebuild`. Decision: refresh it onto `v0-rebuild` or close it.
+
+## 1. Close candidates — applied
+
+Closed: #100 (superseded by #179), #117 (superseded by #191), #118 (no file changes), #86 (dependency part superseded by #191; reopen a fresh PR if the Better Auth origin or release gate parts are still needed).
+
+Still open: #92 — the 409 `alreadySubscribed` guard merged via #188, but the in-flight D1 `stripe_checkout_lock` concurrency lock is unique; refresh or close.
+
+## 2. Ready PRs (3 still open; #13, #12, #11 closed in the closure pass)
 
 | PR | Title | Base | Updated | Merge state | Note |
 |----|-------|------|---------|-------------|------|
 | #115 | [Draft] Add privacy-first staging Sentry error monitoring | `v0-rebuild` | 2026-11-17 | conflicting (`dirty`) | Decision: rebase and review, or close. `src/sentry-options.js` is not in `v0-rebuild`. |
-| #95 | production readiness hardening on PR #94 base | `integration/security-growth-validation-20261104` | 2026-11-08 | clean | Old base; re-target or close |
-| #38 | Fix canonical metadata on pricing page | `fix/ga4-eight-day-campaign-utm-20261010` | 2026-10-10 | clean | Old base; re-target or close |
-| #13 | HEGEVA recovery on latest Copilot baseline | `owner-approved-email-delivery-v1-20260915` | 2026-09-19 | clean | Old recovery baseline; close |
-| #12 | HEGEVA recovery: demo + analytics on golden baseline | `hegeva-unified-golden-20260915` | 2026-09-19 | clean | Old recovery baseline; close |
-| #11 | Recovery: apply demo workspace changes onto golden baseline | `recovery-demo-on-golden-20260919` | 2026-09-19 | conflicting (`dirty`) | Old recovery baseline; close |
+| #95 | production readiness hardening on PR #94 base | `integration/security-growth-validation-20261104` | 2026-11-08 | clean | Old base; re-target, refresh or close |
+| #38 | Fix canonical metadata on pricing page | `fix/ga4-eight-day-campaign-utm-20261010` | 2026-10-10 | clean | Old base; re-target, refresh or close |
+| #13, #12, #11 | Old recovery baselines | old branches | 2026-09-19 | — | Closed in the closure pass |
 
 ## 3. Draft against `v0-rebuild` — recent (review decision)
 
@@ -62,16 +64,16 @@ No open PR was closed since 20 December.
 
 These need a decision: fold into current work, refresh, or close. #100, #117 and #118 are close candidates (section 1). #89, #88, #86, #85, #81, #76 and #75 are based on stale `v0-rebuild` snapshots; refresh only if the feature is still wanted.
 
-## 5. Draft against old base branches (stale chain, 30 PRs)
+## 5. Draft against old base branches (stale chain, 30 PRs — 29 closed)
 
-#147, #106, #105, #104, #103, #99, #98, #96, #94, #93, #92, #91, #40, #39, #29, #28, #27, #26, #25, #24, #23, #22, #21, #20, #19, #18, #17, #16, #15, #14.
+#147, #106, #105, #104, #103, #99, #98, #96, #94, #93, #91, #40, #39, #29, #28, #27, #26, #25, #24, #23, #22, #21, #20, #19, #18, #17, #16, #15, #14 — closed as stale in the closure pass.
 
-Most are stacked on old integration, growth or recovery branches far behind `v0-rebuild`. Recommend closing them after checking that nothing unique is still needed.
+Still open: #92 (see section 1).
 
 ## Suggested order
 
-1. Close the clear close candidates: #100, #117, #118, #86, and #92 after the lock check.
-2. Decide #115 (rebase and keep, or close).
-3. Close the stale Draft chains (section 5) and the old-base ready recovery PRs (#13, #12, #11, #38, #95).
+1. Done: closed the clear close candidates (#100, #117, #118, #86) and the stale chains (section 5, except #92); closed the old-base recovery PRs (#13, #12, #11).
+2. Decide #92: refresh the checkout-lock part onto `v0-rebuild`, or close it.
+3. Decide #115 (rebase and keep, or close) and the two old-base ready PRs (#95, #38).
 4. Decide on the remaining `v0-rebuild` drafts (sections 3 and 4): refresh or close.
 5. Run the staging gates and re-check the release blockers in `PROJECT_STATUS.md` (see `docs/release/growth-v2-activation-decision-2026-12-21.md`).
