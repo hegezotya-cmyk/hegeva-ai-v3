@@ -19,7 +19,9 @@ The candidate browser component now has a **staging-only shadow reader** control
 - Compare copied/published URLs with the allowlist and record which legacy links require explicit owner acceptance, remediation or continued V1 support.
 - Audit URLs without including personal information, access tokens, subscriber emails or arbitrary URL query values in logs.
 
-## Staging-only browser scenarios (not yet executed)
+## Staging-only browser scenarios
+
+Staging status (21 December 2026): scenarios 1-5 passed on 20 December; scenario 6 (storage blocked) and scenario 7 (GA4/PostHog parity) passed on 21 December after PR #187; scenario 8 passed; scenario 9 passed with a verified test account (registration, email verification, first value with the existing test account, pricing checkout and verified webhook entitlement, plus Top-Up checkout). Details and run IDs: `docs/release/staging-verification-2026-12-20.md`. This is staging evidence only; production activation is still not approved.
 
 1. With analytics consent **denied**, visit a four-field approved campaign and one legacy three-field short link; expect no V2 attribution, no V2 storage, and no V2 analytics network emission.
 2. With consent **granted**, visit one approved full tuple; verify four allowed labels only in V2 session storage. Verify old V1 attribution is not changed by the V2 adapter.
