@@ -1,6 +1,19 @@
-# HEGEVA release status — 20 December 2026
+# HEGEVA release status — 21 December 2026
 
-## Baseline
+## 21 December 2026 update
+
+- Merged into `v0-rebuild`: PR #187 (`fix/staging-storage-consent-csp`, merge `68cf7d2`: guarded browser storage in `analytics-consent.tsx` and `lib/i18n/provider.tsx`, CSP `connect-src` allows `https://eu-assets.i.posthog.com`), PR #188 (`fix/staging-billing-duplicate-checkout`, merge `038e260`: `POST /api/billing/checkout` returns 409 `alreadySubscribed` for `active`/`trialing`/`past_due`/`paused` subscriptions and the pricing page shows a localized message) and PR #189 (verification docs, merge `27ae9a9`). Latest `v0-rebuild`: `27ae9a9`.
+- Staging verification is complete (details: `docs/release/staging-verification-2026-12-20.md`): Growth V2 scenario 6 (blocked storage) PASS, scenario 7 (GA4/PostHog parity, 8 = 8 events, 0 CSP errors) PASS, scenario 9 PASS — new test account registered, verification link opened, `basic` plan, `/pricing` "Choose plan" -> Stripe TEST Checkout (Premium £14.99/month) -> test card -> `/account` -> verified webhook `plan=premium`, `subscriptionStatus=active`. Top-Up checkout (100 credits) and the duplicate-checkout 409 guard were also verified on staging.
+- Staging deploys: runs `50803893148` (`deploy-ui`), `50860443054` (`deploy-ui`) and `50862120835` (`deploy-api-no-migrate`) all succeeded. Note: `deploy-ui` updates only the Next.js UI; API Worker changes need `deploy-api-no-migrate` or `full`.
+- Staging cleanup: the 3 active TEST subscriptions on the test accounts were cancelled in the Stripe customer portal (they stop at period end, 20/21 January 2027); the test accounts remain in the staging database.
+- Production release (owner-approved, 21 December):
+  - UI: `HEGEVA V0 UI Auto Deploy` run `50860443459` on `v0-rebuild` — build, deploy and production smoke passed (PR #187 and PR #188 UI changes).
+  - API Worker: `HEGEVA Cloudflare Release` run `50868541346` (`stage=deploy-api`) — preflight, Sentry source maps, API deploy and live smoke passed (PR #188 guard). No D1 migration was needed.
+  - Production read-only checks: unauthenticated `POST /api/billing/checkout` returns 401; the `/pricing` client bundle contains the new already-subscribed message.
+  - Production browser check (desktop 1366 x 1000 and mobile 390 x 844): `/pricing` renders all four plans with "Sign in to continue" buttons; the consent banner shows and "Essential only" closes it, storing `denied` flags; no analytics request was sent before consent; 0 pageerror and 0 console errors; no horizontal overflow.
+- Local checks for PR #188: `node --check src/index.js`, `billing-readiness-audit`, `money-test-audit`, `security-guard-audit`, `npx tsc --noEmit` and the `HEGEVA Staging Deploy` verify job passed.
+
+## Baseline (20 December 2026 snapshot)
 
 - Latest commit on `v0-rebuild`: `9ea824e8665af7d98cd101598380fae65f9edd1f` (2026-12-20), merge of PR #157.
 - Merged into `v0-rebuild` on 20 December: PR #179 (staging PostHog configuration, `e56eaf7`), #168 (Hungarian invoice paraphrases + Assistant identity CI, `20d36b7`) and #157 (Client Portal staging log privacy check in PR build, `9ea824e`). The push Build Check runs on both merge commits (`50687078280`, `50687125695`) passed.
@@ -25,7 +38,7 @@
 - PostHog event delivery verified in a browser on 20 December: after accepting "Allow optional analytics" on `https://staging.hegevaai.co.uk`, the staging project received 3 events from the staging host (`Pageview` on `/pricing`, `landing_page_view` on `/`, `Pageview` on `/`). The production site does not serve the staging token.
 - Staging unit audits `scripts/staging-isolation-audit.mjs` and `v0-app/scripts/staging-topup-config-test.mjs` passed.
 
-## Open pull requests (58)
+## Open pull requests (snapshot from 20 December 2026; PR #188 and #189 merged on 21 December)
 
 - 52 are Draft. 23 target `v0-rebuild`; 35 target old integration/growth/recovery branches from September–November.
 - Ready and mergeable: none against `v0-rebuild`.
@@ -33,14 +46,14 @@
 - Older ready PRs against old base branches: #95, #38, #13, #12, #11.
 - Detailed triage: `docs/release/open-pr-triage-2026-12-20.md`.
 
-## Release blockers
+## Release blockers (21 December 2026)
 
-1. **Fresh staging verification is missing.** The V2 browser consent, seven short-link, GA4/PostHog parity, registration, customer/quote/invoice, Stripe TEST, desktop/mobile and security E2E checks have not been executed on the current code. The guarded `release:smoke` suite and the PostHog delivery check passed, but they do not replace the browser E2E checks.
-2. **Growth Engine V2 is not approved for activation.** `v0-app/docs/growth-v2-staging-verification.md` lists nine staging browser scenarios that are still unexecuted and requires explicit owner approval before activation. The staging build runs the V2 shadow reader (`STAGING_GROWTH_V2_SHADOW_ENABLED=1`); V1 remains the only event source.
-3. **Dependency advisories.** 5 moderate findings in the `v0-app` OpenNext tool chain remain open; remediation needs either an upstream fix in a compatible release or an explicit risk assessment.
-4. **Owner sign-off is required** for published external campaign links, the seven historical three-UTM redirects, staging/production binding isolation and rollback.
+1. **Growth Engine V2 is not approved for activation.** The nine staging browser scenarios were executed on staging, but activation still requires explicit owner approval and a separate guarded integration review (see `v0-app/docs/growth-v2-staging-verification.md`). The staging build runs the V2 shadow reader (`STAGING_GROWTH_V2_SHADOW_ENABLED=1`); V1 remains the only event source.
+2. **Dependency advisories.** 5 moderate findings in the `v0-app` OpenNext tool chain remain open; remediation needs either an upstream fix in a compatible release or an explicit risk assessment.
+3. **Owner sign-off is required** for published external campaign links, the seven historical three-UTM redirects, staging/production binding isolation and rollback before Growth V2 activation.
 
 ## Decision
 
-- **NO-GO** for production release until the staging gates above pass and the owner approves the release.
-- Next recommended steps: run the staging browser E2E checks (Growth V2 scenarios, short links, SEO metadata on staging, desktop/mobile, registration to checkout with Stripe TEST), collect owner sign-offs, resolve or close the stale Draft PRs, then re-evaluate blockers.
+- PR #187 and PR #188 are released to production (21 December 2026) after owner approval; staging and production gates for these fixes passed.
+- Growth Engine V2 activation remains **NO-GO** until the owner approves it and blockers 1–3 are closed or accepted.
+- Next recommended steps: decide on Growth V2 activation, handle the OpenNext dependency advisories and resolve or close the stale Draft PRs.
