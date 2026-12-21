@@ -69,6 +69,14 @@ function hasUsercaseConsent() {
   try { return localStorage.getItem(USERCASE_CONSENT_KEY) === "granted" } catch { return false }
 }
 
+function readStoredConsent(key: string) {
+  try { return localStorage.getItem(key) } catch { return null }
+}
+
+function storeConsent(key: string, value: string) {
+  try { localStorage.setItem(key, value) } catch { /* Blocked storage must not block the consent choice. */ }
+}
+
 function enableUsercase() {
   const allowed = hasUsercaseConsent() && CLARITY_PUBLIC_PATHS.includes(window.location.pathname)
   if (!allowed) {
@@ -240,11 +248,11 @@ export function AnalyticsConsent() {
 
   useEffect(() => {
     queueConsentDefault()
-    const saved = localStorage.getItem(CONSENT_KEY)
+    const saved = readStoredConsent(CONSENT_KEY)
     if (saved === "granted") {
       setConsent("granted")
       enableAnalytics()
-      if (localStorage.getItem(USERCASE_CONSENT_KEY) === null) setOpen(true)
+      if (readStoredConsent(USERCASE_CONSENT_KEY) === null) setOpen(true)
     }
     else if (saved === "denied") setConsent("denied")
     else setOpen(true)
@@ -350,8 +358,8 @@ export function AnalyticsConsent() {
   }, [consent, pathname])
 
   const choose = (next: Exclude<Consent, null>) => {
-    localStorage.setItem(CONSENT_KEY, next)
-    localStorage.setItem(USERCASE_CONSENT_KEY, next)
+    storeConsent(CONSENT_KEY, next)
+    storeConsent(USERCASE_CONSENT_KEY, next)
     if (GROWTH_V2_SHADOW && next === "denied") {
       try { browserCampaignAttributionV2(window, window.localStorage, window.sessionStorage) }
       catch { /* V1 consent denial must still complete. */ }
@@ -361,8 +369,8 @@ export function AnalyticsConsent() {
     if (next === "granted") enableAnalytics()
     if (next === "granted") enableUsercase()
     else {
-      sessionStorage.removeItem("hegeva:campaign:v1")
-      sessionStorage.removeItem(PENDING_CTA_KEY)
+      try { sessionStorage.removeItem("hegeva:campaign:v1") } catch { /* Blocked storage must not block consent withdrawal. */ }
+      try { sessionStorage.removeItem(PENDING_CTA_KEY) } catch { /* Blocked storage must not block consent withdrawal. */ }
       clearReferralAttribution()
       window.gtag?.("consent", "update", { analytics_storage: "denied" })
       window.clarity?.("consentv2", { ad_Storage: "denied", analytics_Storage: "denied" })

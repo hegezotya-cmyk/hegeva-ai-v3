@@ -22,7 +22,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   // Restore persisted locale on mount (client only, avoids hydration mismatch).
   useEffect(() => {
-    const stored = typeof window !== "undefined" ? window.localStorage.getItem(STORAGE_KEY) : null
+    let stored: string | null = null
+    try { stored = typeof window !== "undefined" ? window.localStorage.getItem(STORAGE_KEY) : null } catch { /* Blocked storage keeps the default locale. */ }
     if (isLocale(stored)) setLocaleState(stored)
   }, [])
 
@@ -32,7 +33,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   const setLocale = (l: Locale) => {
     setLocaleState(l)
-    if (typeof window !== "undefined") window.localStorage.setItem(STORAGE_KEY, l)
+    try { if (typeof window !== "undefined") window.localStorage.setItem(STORAGE_KEY, l) } catch { /* Blocked storage keeps the in-memory locale. */ }
   }
 
   const value = useMemo<I18nContextValue>(
