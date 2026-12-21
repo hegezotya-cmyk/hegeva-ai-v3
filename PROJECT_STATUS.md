@@ -12,6 +12,8 @@
   - Production read-only checks: unauthenticated `POST /api/billing/checkout` returns 401; the `/pricing` client bundle contains the new already-subscribed message.
   - Production browser check (desktop 1366 x 1000 and mobile 390 x 844): `/pricing` renders all four plans with "Sign in to continue" buttons; the consent banner shows and "Essential only" closes it, storing `denied` flags; no analytics request was sent before consent; 0 pageerror and 0 console errors; no horizontal overflow.
 - Local checks for PR #188: `node --check src/index.js`, `billing-readiness-audit`, `money-test-audit`, `security-guard-audit`, `npx tsc --noEmit` and the `HEGEVA Staging Deploy` verify job passed.
+- Dependency advisories resolved (PR #191, `fix/dependency-advisories-2026-12-21`, merge `2e8b69e`): `sharp` 0.35.5 -> 0.35.6 (brings `semver` 7.8.6), `npm` override `terser` 5.46.0 -> 5.51.4; `@opennextjs/cloudflare` stays at 1.21.0 (no breaking downgrade). `npm audit` in `v0-app` now reports 0 vulnerabilities (previously 5 moderate). Verified with `npx tsc --noEmit`, `npm run build`, `npm run cf:build` (all exit 0) and PR #191 CI checks (build-check, verify-capability-engine, verify-edit-capability pass).
+- Production UI deploy for PR #191: `HEGEVA V0 UI Auto Deploy` run `50872096011` on `v0-rebuild` — X20 stability check, TypeScript check, production build, OpenNext build, deploy and production smoke passed; `https://hegevaai.co.uk/pricing` returns HTTP 200.
 
 ## Baseline (20 December 2026 snapshot)
 
@@ -49,11 +51,10 @@
 ## Release blockers (21 December 2026)
 
 1. **Growth Engine V2 is not approved for activation.** The nine staging browser scenarios were executed on staging, but activation still requires explicit owner approval and a separate guarded integration review (see `v0-app/docs/growth-v2-staging-verification.md`). The staging build runs the V2 shadow reader (`STAGING_GROWTH_V2_SHADOW_ENABLED=1`); V1 remains the only event source.
-2. **Dependency advisories.** 5 moderate findings in the `v0-app` OpenNext tool chain remain open; remediation needs either an upstream fix in a compatible release or an explicit risk assessment.
-3. **Owner sign-off is required** for published external campaign links, the seven historical three-UTM redirects, staging/production binding isolation and rollback before Growth V2 activation.
+2. **Owner sign-off is required** for published external campaign links, the seven historical three-UTM redirects, staging/production binding isolation and rollback before Growth V2 activation.
 
 ## Decision
 
-- PR #187 and PR #188 are released to production (21 December 2026) after owner approval; staging and production gates for these fixes passed.
-- Growth Engine V2 activation remains **NO-GO** until the owner approves it and blockers 1–3 are closed or accepted.
-- Next recommended steps: decide on Growth V2 activation, handle the OpenNext dependency advisories and resolve or close the stale Draft PRs.
+- PR #187, PR #188 and PR #191 are released to production (21 December 2026) after owner approval; staging and production gates for these changes passed.
+- Growth Engine V2 activation remains **NO-GO** until the owner approves it and blockers 1–2 are closed or accepted.
+- Next recommended steps: decide on Growth V2 activation and resolve or close the stale Draft PRs.
