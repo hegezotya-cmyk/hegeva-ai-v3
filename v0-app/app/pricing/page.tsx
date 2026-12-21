@@ -202,6 +202,11 @@ export default function PricingPage() {
         body: JSON.stringify({ plan, mode: billingMode }),
       }, 15000)
       const data = await response.json().catch(() => null)
+      if (response.status === 409 && data?.alreadySubscribed === true) {
+        setError(c.alreadySubscribed)
+        setOpening(null)
+        return
+      }
       if (!response.ok || typeof data?.url !== "string" || !data.url.startsWith("https://checkout.stripe.com/")) throw new Error("checkout")
       window.location.assign(data.url)
     } catch {
