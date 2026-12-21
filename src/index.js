@@ -1183,6 +1183,21 @@ async function getStripeWebhookStatus(
   }
 }
 
+const BLOCKING_STRIPE_SUBSCRIPTION_STATUSES = new Set([
+  "active",
+  "trialing",
+  "past_due",
+  "paused"
+]);
+
+async function hasExistingStripeSubscription(env, userId) {
+  const row = await env.DB.prepare(
+    "SELECT subscriptionStatus FROM stripe_customers WHERE userId = ?1 LIMIT 1"
+  ).bind(String(userId)).first();
+  const status = String(row?.subscriptionStatus || "").trim().toLowerCase();
+  return BLOCKING_STRIPE_SUBSCRIPTION_STATUSES.has(status);
+}
+
 async function createStripeCheckoutSession(
   request,
   env,
@@ -3152,6 +3167,20 @@ export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {
               status: 503
             }
           );
+        }
+
+        if (await hasExistingStripeSubscription(env, user.id)) {
+          return Response.json({
+            ok: false,
+            provider: "Stripe",
+            mode: paymentMode,
+            plan: requestedPlan,
+            checkoutReady: false,
+            entitlementChanged: false,
+            cardDataHandledByHegeva: false,
+            alreadySubscribed: true,
+            error: "This account already has an active Stripe subscription. Manage or change it in the Stripe billing portal."
+          }, { status: 409 });
         }
 
         const checkout =
