@@ -40,13 +40,12 @@
 - PostHog event delivery verified in a browser on 20 December: after accepting "Allow optional analytics" on `https://staging.hegevaai.co.uk`, the staging project received 3 events from the staging host (`Pageview` on `/pricing`, `landing_page_view` on `/`, `Pageview` on `/`). The production site does not serve the staging token.
 - Staging unit audits `scripts/staging-isolation-audit.mjs` and `v0-app/scripts/staging-topup-config-test.mjs` passed.
 
-## Open pull requests (snapshot from 21 December 2026)
+## Open pull requests (snapshot from 21 December 2026, after the owner-approved closure pass)
 
-- 58 open: 52 are Draft, 6 are ready. 23 target `v0-rebuild` (22 Draft + #115 ready); 35 target old integration/growth/recovery/visual-system branches from September–November.
-- Ready and mergeable against `v0-rebuild`: none.
-- Ready but conflicting with `v0-rebuild`: #115 (privacy-first staging Sentry monitoring).
-- Close candidates: #100 (superseded by #179), #117 (superseded by #191), #118 (no files), #86 (dependency part superseded by #191), #92 (guard merged via #188; check the lock part first).
-- Older ready PRs against old base branches: #95, #38, #13, #12, #11.
+- 22 open: 19 Draft, 3 ready. 19 target `v0-rebuild`, 3 target old base branches (#38, #92, #95).
+- Closed 36 stale or superseded PRs on 21 December: #100, #117, #118, #86, #13, #12, #11 and 29 old-base drafts.
+- Ready PRs: #115 (conflicting with `v0-rebuild`), #95 and #38 (old base).
+- Kept open: #92 (its in-flight D1 `stripe_checkout_lock` concurrency lock is not in `v0-rebuild`; refresh or close) and the 18 remaining `v0-rebuild` drafts (#172, #170, #165, #146, #144, #113, #114, #112, #110, #101, #97, #84, #89, #88, #85, #81, #76, #75).
 - Detailed triage: `docs/release/open-pr-triage-2026-12-21.md`.
 
 ## Release blockers (21 December 2026)
@@ -58,4 +57,4 @@
 
 - PR #187, PR #188 and PR #191 are released to production (21 December 2026) after owner approval; staging and production gates for these changes passed.
 - Growth Engine V2 activation remains **NO-GO** until the owner approves it and blockers 1–2 are closed or accepted.
-- Next recommended steps: decide on Growth V2 activation and resolve or close the stale Draft PRs.
+- Next recommended steps: decide on Growth V2 activation (`docs/release/growth-v2-activation-decision-2026-12-21.md`) and decide on the 22 remaining open PRs (refresh or close).
