@@ -40,17 +40,18 @@
 - PostHog event delivery verified in a browser on 20 December: after accepting "Allow optional analytics" on `https://staging.hegevaai.co.uk`, the staging project received 3 events from the staging host (`Pageview` on `/pricing`, `landing_page_view` on `/`, `Pageview` on `/`). The production site does not serve the staging token.
 - Staging unit audits `scripts/staging-isolation-audit.mjs` and `v0-app/scripts/staging-topup-config-test.mjs` passed.
 
-## Open pull requests (snapshot from 20 December 2026; PR #188 and #189 merged on 21 December)
+## Open pull requests (snapshot from 21 December 2026)
 
-- 52 are Draft. 23 target `v0-rebuild`; 35 target old integration/growth/recovery branches from September–November.
-- Ready and mergeable: none against `v0-rebuild`.
+- 58 open: 52 are Draft, 6 are ready. 23 target `v0-rebuild` (22 Draft + #115 ready); 35 target old integration/growth/recovery/visual-system branches from September–November.
+- Ready and mergeable against `v0-rebuild`: none.
 - Ready but conflicting with `v0-rebuild`: #115 (privacy-first staging Sentry monitoring).
+- Close candidates: #100 (superseded by #179), #117 (superseded by #191), #118 (no files), #86 (dependency part superseded by #191), #92 (guard merged via #188; check the lock part first).
 - Older ready PRs against old base branches: #95, #38, #13, #12, #11.
-- Detailed triage: `docs/release/open-pr-triage-2026-12-20.md`.
+- Detailed triage: `docs/release/open-pr-triage-2026-12-21.md`.
 
 ## Release blockers (21 December 2026)
 
-1. **Growth Engine V2 is not approved for activation.** The nine staging browser scenarios were executed on staging, but activation still requires explicit owner approval and a separate guarded integration review (see `v0-app/docs/growth-v2-staging-verification.md`). The staging build runs the V2 shadow reader (`STAGING_GROWTH_V2_SHADOW_ENABLED=1`); V1 remains the only event source.
+1. **Growth Engine V2 is not approved for activation.** The nine staging browser scenarios were executed on staging, but activation still requires explicit owner approval and a separate guarded integration review (see `v0-app/docs/growth-v2-staging-verification.md`). The staging build runs the V2 shadow reader (`STAGING_GROWTH_V2_SHADOW_ENABLED=1`); V1 remains the only event source. Decision pack: `docs/release/growth-v2-activation-decision-2026-12-21.md`. The activation check exits 1 because 7 historical short links carry three UTM labels (`legacyPartial=7`; 39/39 links compatible, offline gate 67/67 pass).
 2. **Owner sign-off is required** for published external campaign links, the seven historical three-UTM redirects, staging/production binding isolation and rollback before Growth V2 activation.
 
 ## Decision
