@@ -35,6 +35,7 @@ import { createReferralCode, revokeReferralCode, recordReferralTouch, attributeR
 import { reconcileReferralRewardForUser, listReferralRewardReviews, listReferralRewardSummary, reviewReferralReward } from "./referral-reward-review.js";
 import { PLAN_LIMITS, resolveAssistantPlan } from "./assistant-plan.js";
 import { readAssistantWorkspaceContext } from "./assistant-workspace-context.js";
+import { checkoutLockIsFresh, hasActiveStripeSubscription } from "./stripe-checkout-guard.js";
 
 // =========================================
 // HEGEVA AI V35.0
@@ -1184,19 +1185,11 @@ async function getStripeWebhookStatus(
   }
 }
 
-const BLOCKING_STRIPE_SUBSCRIPTION_STATUSES = new Set([
-  "active",
-  "trialing",
-  "past_due",
-  "paused"
-]);
-
 async function hasExistingStripeSubscription(env, userId) {
   const row = await env.DB.prepare(
     "SELECT subscriptionStatus FROM stripe_customers WHERE userId = ?1 LIMIT 1"
   ).bind(String(userId)).first();
-  const status = String(row?.subscriptionStatus || "").trim().toLowerCase();
-  return BLOCKING_STRIPE_SUBSCRIPTION_STATUSES.has(status);
+  return hasActiveStripeSubscription(row);
 }
 
 async function createStripeCheckoutSession(
@@ -1294,6 +1287,38 @@ async function createStripeCheckoutSession(
       .bind(String(user.id))
       .first();
 
+  const checkoutLockNow = new Date().toISOString();
+  const lockData = JSON.stringify({ plan, createdAt: checkoutLockNow, lockId: crypto.randomUUID() });
+  const existingLock = await env.DB.prepare(`
+    SELECT data, updatedAt FROM workspace_data
+    WHERE userId = ?1 AND dataType = 'stripe_checkout_lock' LIMIT 1
+  `).bind(String(user.id)).first();
+  if (existingLock && checkoutLockIsFresh(existingLock)) {
+    return {
+      ok: false,
+      status: 409,
+      error: "A Stripe checkout is already in progress for this account."
+    };
+  }
+  const lockResult = existingLock
+    ? await env.DB.prepare(`UPDATE workspace_data SET data=?1, updatedAt=?2 WHERE userId=?3 AND dataType='stripe_checkout_lock' AND updatedAt=?4 AND data=?5`).bind(lockData, checkoutLockNow, String(user.id), existingLock.updatedAt, existingLock.data).run()
+    : await env.DB.prepare(`INSERT INTO workspace_data (id,userId,dataType,data,createdAt,updatedAt) VALUES (?1,?2,'stripe_checkout_lock',?3,?4,?4) ON CONFLICT(userId,dataType) DO NOTHING`).bind(crypto.randomUUID(), String(user.id), lockData, checkoutLockNow).run();
+  if (!lockResult?.meta?.changes) {
+    return {
+      ok: false,
+      status: 409,
+      error: "A Stripe checkout is already in progress for this account."
+    };
+  }
+
+  // Release only the lock acquired by this request. A stale request must never
+  // delete a replacement lock acquired by a later Checkout request.
+  const releaseOwnedCheckoutLock = async () => {
+    await env.DB.prepare(
+      "DELETE FROM workspace_data WHERE userId=?1 AND dataType='stripe_checkout_lock' AND data=?2"
+    ).bind(String(user.id), lockData).run();
+  };
+
   if (existingCustomer?.stripeCustomerId) {
     form.set(
       "customer",
@@ -1340,25 +1365,24 @@ async function createStripeCheckoutSession(
     plan
   );
 
-  const response =
-    await fetch(
+  let response;
+  try {
+    response = await fetch(
       "https://api.stripe.com/v1/checkout/sessions",
       {
-        method:
-          "POST",
-
+        method: "POST",
         headers: {
-          Authorization:
-            `Bearer ${secretKey}`,
-
-          "Content-Type":
-            "application/x-www-form-urlencoded"
+          Authorization: `Bearer ${secretKey}`,
+          "Content-Type": "application/x-www-form-urlencoded"
         },
-
-        body:
-          form.toString()
+        body: form.toString()
       }
     );
+  } catch (error) {
+    await releaseOwnedCheckoutLock();
+    console.error("HEGEVA_PROVIDER_FAILURE", { provider: "stripe", operation: "checkout", reason: "network_error" });
+    return { ok: false, status: 502, error: "Stripe test checkout could not be created." };
+  }
 
   let data = null;
 
@@ -1368,6 +1392,7 @@ async function createStripeCheckoutSession(
   } catch {}
 
   if (!response.ok) {
+    await releaseOwnedCheckoutLock();
     console.error("HEGEVA_PROVIDER_FAILURE", {
       provider: "stripe",
       operation: "checkout",
@@ -1402,6 +1427,7 @@ async function createStripeCheckoutSession(
     !data?.id ||
     !data?.url
   ) {
+    await releaseOwnedCheckoutLock();
     return {
       ok: false,
 
