@@ -129,18 +129,22 @@ export function analyseOpportunityRadarV2(input) {
   const goal = goals[0];
   if (goal?.plan) {
     // Simplified goal risk check without full goal-mode-v4 dependency
-    if (goal.plan.kind === "sales" && goal.plan.target) {
-      findings.push({
-        id: "revenue-gap",
-        kind: "revenue-gap",
-        count: 1,
-        amount: Math.max(0, goal.plan.target - (evidence.paidRevenue || 0)),
-        currency: evidence.currency || "GBP",
-        confidence: "high",
-        evidence: [goal.id],
-        impactValue: 90 + Math.max(0, goal.plan.target - (evidence.paidRevenue || 0)),
-        href: "/command-center",
-      });
+    if (goal.plan.kind === "sales") {
+      const outcome = measureGoalOutcome(goal.plan, evidence);
+      if (outcome.available && outcome.target !== null && outcome.current !== null && outcome.current < outcome.target) {
+        const gap = outcome.target - outcome.current;
+        findings.push({
+          id: "revenue-gap",
+          kind: "revenue-gap",
+          count: 1,
+          amount: gap,
+          currency: evidence.currency || "GBP",
+          confidence: "high",
+          evidence: [goal.id],
+          impactValue: 90 + gap,
+          href: "/command-center",
+        });
+      }
     }
   }
 
@@ -370,6 +374,12 @@ function extractCoreSignals(workspaceData, today) {
       const subtotal = (item.items || []).reduce((v, line) => v + (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0), 0);
       return sum + subtotal * (1 + (Number(item.vatRate) || 0) / 100);
     }, 0);
+  const paidRevenue = invoices
+    .filter(item => item.type === "invoice" && item.status === "paid" && (item.currency || "GBP") === "GBP")
+    .reduce((sum, item) => {
+      const subtotal = (item.items || []).reduce((v, line) => v + (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0), 0);
+      return sum + subtotal * (1 + (Number(item.vatRate) || 0) / 100);
+    }, 0);
 
   const followUpsAwaitingApproval = messages.filter(item => item.sourceId && (!item.workflowStatus || item.workflowStatus === "draft")).length;
   const approvedFollowUps = messages.filter(item => item.sourceId && item.workflowStatus === "approved").length;
@@ -396,6 +406,7 @@ function extractCoreSignals(workspaceData, today) {
     _context: {
       expectedRevenue,
       overdueRevenue,
+      paidRevenue,
       openInvoices: openInvoices.length,
       customers: customers.length,
       documents: documents.length,
@@ -433,6 +444,7 @@ export function computeCoreDecision(workspaceData, cloudEnabled) {
       unpaidValue: coreSignals._context.overdueRevenue,
       overdueTasks: coreSignals.overdueTasks,
       currency: "GBP",
+      paidRevenue: coreSignals._context.paidRevenue,
     }
   };
   const opportunityRadar = analyseOpportunityRadarV2(radarInput);
@@ -457,7 +469,7 @@ export function computeCoreDecision(workspaceData, cloudEnabled) {
       unpaidValue: coreSignals._context.overdueRevenue,
       overdueTasks: coreSignals.overdueTasks,
       currency: "GBP",
-      paidRevenue: coreSignals._context.expectedRevenue,
+      paidRevenue: coreSignals._context.paidRevenue,
     });
     const expected = expectedGoalProgress(activeGoal.createdAt, activeGoal.plan.deadline, new Date(`${today}T12:00:00Z`));
     goalMode = {
