@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
 import { analyticsPageLocation, campaignAttribution, captureReferralAttribution, clearReferralAttribution, PUBLIC_ANALYTICS_PATHS } from "@/lib/conversion-tracking"
 import { analyticsReferrerOrigin, analyticsIgnoreLegacyReferrer } from "@/lib/analytics-referrer.mjs"
+import { analyticsCollectionAllowed } from "@/lib/analytics-host-policy.mjs"
+import { safeAnalyticsParams } from "@/lib/analytics-event-params.mjs"
 import { browserCampaignAttributionV2 } from "@/lib/growth-v2/consent-safe-campaign.mjs"
 import { useI18n } from "@/lib/i18n/provider"
 
@@ -193,7 +195,7 @@ function queueConsentDefault() {
 }
 
 function enableAnalytics(pageReferrer = analyticsReferrerOrigin(document.referrer, window.location.origin)) {
-  if (!MEASUREMENT_ID) return
+  if (!MEASUREMENT_ID || !analyticsCollectionAllowed(window.location.hostname, IS_STAGING)) return
   queueConsentDefault()
   window.gtag?.("consent", "update", { analytics_storage: "granted" })
   window.gtag?.("js", new Date())
@@ -281,9 +283,9 @@ export function AnalyticsConsent() {
       if (!repeatable) sent.current.add(key)
       const rewardParams = detail.event === "referral_reward_reviewed" && ["approved", "rejected"].includes(String(detail.params?.outcome || "")) && ["approved", "rejected"].includes(String(detail.params?.status || "")) && detail.params?.methodologyVersion === "referral-reward-review-v1"
         ? { outcome: detail.params.outcome, status: detail.params.status, methodologyVersion: "referral-reward-review-v1" }
-        : ["referral_link_copy", "referral_paid_qualified"].includes(detail.event || "") ? {} : detail.params || {}
+        : ["referral_link_copy", "referral_paid_qualified"].includes(detail.event || "") ? {} : safeAnalyticsParams(detail.params)
       const analyticsParams = detail.event === "referral_reward_reviewed" ? rewardParams : { page_path: detail.path, page_location: analyticsPageLocation(detail.path), page_title: "HEGEVA AI", page_referrer: currentPageReferrer.current, ...campaignAttribution(), ...rewardParams, ...(ANALYTICS_DEBUG_MODE ? { debug_mode: true } : {}) }
-      if (verifiedEmail) analyticsParams.page_location = `${window.location.origin}/email-verification`
+      if (verifiedEmail) (analyticsParams as Record<string, string>).page_location = `${window.location.origin}/email-verification`
       window.gtag?.("event", detail.event, analyticsParams)
       capturePostHogEvent(eventName, detail.path)
     }
