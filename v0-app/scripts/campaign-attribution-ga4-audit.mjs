@@ -32,6 +32,11 @@ assert.deepEqual(result, {
   campaign_content: "fb_day01",
 }, "approved campaign UTM values must be retained without copying unrelated query parameters")
 
+window.location.search = "?utm_source=tiktok&utm_medium=organic_social&utm_campaign=hegeva_sep17_v2&utm_content=video_3"
+assert.equal(track().campaign_name, "hegeva_sep17_v2", "published TikTok campaign must be retained")
+window.location.search = "?utm_source=instagram&utm_medium=organic&utm_campaign=ig_launch_2026_10&utm_content=video_1"
+assert.equal(track().campaign_name, "ig_launch_2026_10", "approved Instagram launch campaign must be retained")
+
 for (let day = 1; day <= 8; day++) {
   const dayLabel = String(day).padStart(2, "0")
   window.location.search = `?utm_source=instagram&utm_medium=organic_social&utm_campaign=hegeva_8day_oct2026&utm_content=ig_day${dayLabel}`
