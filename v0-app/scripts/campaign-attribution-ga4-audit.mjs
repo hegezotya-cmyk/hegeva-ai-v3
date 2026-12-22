@@ -66,6 +66,19 @@ for (const campaign of ["after_hours_cantina", "the_callback"]) {
   assert.deepEqual(track(), expected, "the campaign must survive navigation to signup")
 }
 
+// Published November campaign labels and contents must survive safe attribution filtering.
+for (const [source, content] of [["facebook", "quote_followup"], ["linkedin", "priorities"], ["tiktok", "bio"], ["tiktok", "plumber_quote"], ["tiktok", "electrician_invoice"], ["tiktok", "cleaner_followup"], ["tiktok", "property_jobs"]]) {
+  window.location.search = `?utm_source=${source}&utm_medium=organic_social&utm_campaign=uk_trades_nov26&utm_content=${content}`
+  const attributed = track()
+  assert.equal(attributed.campaign_name, "uk_trades_nov26", "November campaign retained")
+  assert.equal(attributed.campaign_content, content)
+  for (const search of ["?mode=register", "", "?billing=success"]) {
+    window.location.search = search
+    assert.deepEqual(track(), attributed, "same-tab registration/payment return retains approved attribution")
+  }
+}
+window.location.search = "?utm_source=facebook&utm_medium=organic_social&utm_campaign=hegeva_8day_oct2026&utm_content=fb_day01"
+
 const analytics = fs.readFileSync(new URL("../components/analytics-consent.tsx", import.meta.url), "utf8")
 assert.match(analytics, /const campaign = campaignAttribution\(\)[\s\S]*?posthog\.capture\(event, \{ page_path: safePath, \.\.\.campaign \}\)/)
 assert.match(analytics, /for \(const key of \["campaign_source", "campaign_medium", "campaign_name", "campaign_content"\]\)/)
