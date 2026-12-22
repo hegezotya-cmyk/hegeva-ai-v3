@@ -1,4 +1,14 @@
-# HEGEVA release status — 21 December 2026
+# HEGEVA release status — 22 December 2026
+
+## 22 December 2026 update
+
+- Merged into `v0-rebuild`: PR #199 (`9d197bd`, isolated Stripe Sandbox relay, replaces #146), PR #200 (`0ed8b8f`, published campaign labels and legacy referrer exclusion, replaces #85), PR #201 (`9f018c1`, message drafts link to planner tasks and owner discard for pending actions, replaces #76), PR #202 (`7857f42`, growth conversion measurement repair, replaces #88) and PR #203 (`71c3347`, interactive Higgsfield 3D homepage preview, replaces #170). The old PRs #146, #85, #76, #88 and #170 were closed with a comment. No force-push was used.
+- Production UI deploy for these merges: `HEGEVA V0 UI Auto Deploy` run `50944744785` succeeded (head `71c3347`, production environment approval `27649646956`).
+- Production CSP fix (owner-approved, 22 December): PR #204 (`fbf3e98`) allows `https://fonts.googleapis.com` in `style-src` and `https://fonts.gstatic.com` in `font-src`. The Usercase plugin requests the Noto Sans KR stylesheet after consent; the old CSP blocked it. PR checks (`build-check`, `verify-capability-engine`, `verify-edit-capability`) passed. `HEGEVA V0 UI Auto Deploy` run `51012065733` succeeded after production environment approval.
+- Production browser check after the CSP fix (Playwright, real User-Agent, `/`, `/pricing`, `/ai-for-small-business`): after the consent click the Noto Sans KR stylesheet and the `fonts.gstatic.com` woff2 font returned HTTP 200; 0 CSP console errors and 0 other console errors; the Usercase widget started (`UsercaseInitialized`, `#eb-plugin`).
+- Local checks for PR #204: `usercase-consent-audit.mjs`, `customer-reengagement-audit.mjs` and `production-surface-audit.mjs` PASS; local Playwright check on the same three pages showed the stylesheet HTTP 200 and 0 CSP errors.
+- Usercase live check before the CSP fix (22 December): the widget starts on the public pages after consent (plugin script, `core.js`, widget condition, WebSocket, session cookie, `DIV#eb-plugin`); the plugin asks for `https://fonts.googleapis.com/css2?family=Noto+Sans+KR...`; headless Chromium with a bot User-Agent is detected by UserCase and the widget does not start.
+- Open PRs: **2 Draft** against `v0-rebuild` — #81 and #144. #81 stays blocked: its description says the live quality acceptance failed and forbids merge and production deploy. #144 stays NOT READY: placeholder D1 UUID, no approved HubSpot requirement, draft with no automatic merge or deploy. Latest `v0-rebuild`: `fbf3e98`.
 
 ## 21 December 2026 update
 

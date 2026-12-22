@@ -1,5 +1,18 @@
 # Open PR triage — 21 December 2026
 
+## 22 December 2026 update
+
+Merged into `v0-rebuild` as new PRs onto the current base, then the old PRs were closed with a comment: #146 -> #199 (`9d197bd`), #85 -> #200 (`0ed8b8f`), #76 -> #201 (`9f018c1`), #88 -> #202 (`7857f42`), #170 -> #203 (`71c3347`). Merged CSP fix: #204 (`fbf3e98`, allows `fonts.googleapis.com` in `style-src` and `fonts.gstatic.com` in `font-src` for the Usercase plugin). Production UI deploys `50944744785` (#203 head) and `51012065733` (#204) succeeded. Latest `v0-rebuild`: `fbf3e98`.
+
+Open PR count: **2** — both Draft against `v0-rebuild`:
+
+| PR | Title | State | Note |
+|----|-------|-------|------|
+| #81 | Fix Advanced Assistant request lifecycle and model-specific planning instructions | Draft, blocked | The PR description says the live quality acceptance failed on the final head: “Do not merge or deploy production.” No further model calls are authorized. Needs an owner decision on live quality work. |
+| #144 | HubSpot default-off integration groundwork and safety tests (#143) | Draft, NOT READY | Placeholder D1 UUID, no approved HubSpot requirement, 134 commits behind, conflicting. The description says “Keep this PR Draft. No automatic merge or deploy.” Needs an owner decision: review or close. |
+
+The sections below are kept for history.
+
 ## Evening update (21 December 2026, owner-approved refresh)
 
 Merged into `v0-rebuild`: #97 (`4313112`), #84 (`1bfc88b`), #165 (`2e855a3`), #172 (`27dc311`), #75 (`746badd`). Rebased and merged as new PRs: #195 (`1328978`, replaces #114 and #113), #196 (`1e14dad`, replaces #115), #197 (`efe78a1`, replaces #92; adds the D1 `stripe_checkout_lock` on top of the 409 guard). Merged docs: #193 (`51f9199`), #194 (`beb980c`). Closed with a comment: #38, #101, #112, #110, #89, #95, #114, #113, #115, #92. Latest `v0-rebuild`: `efe78a1`.
