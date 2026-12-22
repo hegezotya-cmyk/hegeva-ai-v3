@@ -15,6 +15,9 @@
 - Dependency advisories resolved (PR #191, `fix/dependency-advisories-2026-12-21`, merge `2e8b69e`): `sharp` 0.35.5 -> 0.35.6 (brings `semver` 7.8.6), `npm` override `terser` 5.46.0 -> 5.51.4; `@opennextjs/cloudflare` stays at 1.21.0 (no breaking downgrade). `npm audit` in `v0-app` now reports 0 vulnerabilities (previously 5 moderate). Verified with `npx tsc --noEmit`, `npm run build`, `npm run cf:build` (all exit 0) and PR #191 CI checks (build-check, verify-capability-engine, verify-edit-capability pass).
 - Production UI deploy for PR #191: `HEGEVA V0 UI Auto Deploy` run `50872096011` on `v0-rebuild` — X20 stability check, TypeScript check, production build, OpenNext build, deploy and production smoke passed; `https://hegevaai.co.uk/pricing` returns HTTP 200.
 
+- Open PR cleanup and refresh (21 December 2026, owner-approved): merged #97 (`4313112`), #84 (`1bfc88b`), #165 (`2e855a3`), #172 (`27dc311`) and #75 (`746badd`); production UI deploy run `50878997556` succeeded. Rebased and merged as new PRs: #195 (`1328978`, replaces #114 and #113), #196 (`1e14dad`, replaces #115) and #197 (`efe78a1`, replaces #92; adds the D1 `stripe_checkout_lock` on top of the 409 guard). Merged docs: #193 (`51f9199`), #194 (`beb980c`). Closed with a comment: #38, #101, #112, #110, #89, #95, #114, #113, #115, #92. Latest `v0-rebuild`: `efe78a1`.
+- Release of the refreshed API changes (21 December 2026, owner-approved): staging `HEGEVA Staging Deploy` `deploy-api-no-migrate` run `50882233445` and `smoke` run `50883709408` succeeded. Production `HEGEVA Cloudflare Release` `stage=deploy-api` run `50885992151` succeeded (preflight, Sentry debug IDs and source maps, API Worker deploy, live smoke). Production read-only checks: unauthenticated `POST /api/billing/checkout` -> HTTP 401; `https://hegevaai.co.uk/pricing` -> HTTP 200. Local checks: both new Stripe guard tests PASS, `npm run worker:check` exit 0; PR checks: `build-check`, `verify-capability-engine`, `verify-edit-capability` and `stripe-duplicate-checkout` pass.
+
 ## Baseline (20 December 2026 snapshot)
 
 - Latest commit on `v0-rebuild`: `9ea824e8665af7d98cd101598380fae65f9edd1f` (2026-12-20), merge of PR #157.
@@ -40,12 +43,13 @@
 - PostHog event delivery verified in a browser on 20 December: after accepting "Allow optional analytics" on `https://staging.hegevaai.co.uk`, the staging project received 3 events from the staging host (`Pageview` on `/pricing`, `landing_page_view` on `/`, `Pageview` on `/`). The production site does not serve the staging token.
 - Staging unit audits `scripts/staging-isolation-audit.mjs` and `v0-app/scripts/staging-topup-config-test.mjs` passed.
 
-## Open pull requests (snapshot from 21 December 2026, after the owner-approved closure pass)
+## Open pull requests (snapshot from 21 December 2026, evening — after the refresh and merge pass)
 
-- 22 open: 19 Draft, 3 ready. 19 target `v0-rebuild`, 3 target old base branches (#38, #92, #95).
+- 7 open: all Draft, all target `v0-rebuild`: #170, #146, #144, #88, #85, #81, #76.
 - Closed 36 stale or superseded PRs on 21 December: #100, #117, #118, #86, #13, #12, #11 and 29 old-base drafts.
-- Ready PRs: #115 (conflicting with `v0-rebuild`), #95 and #38 (old base).
-- Kept open: #92 (its in-flight D1 `stripe_checkout_lock` concurrency lock is not in `v0-rebuild`; refresh or close) and the 18 remaining `v0-rebuild` drafts (#172, #170, #165, #146, #144, #113, #114, #112, #110, #101, #97, #84, #89, #88, #85, #81, #76, #75).
+- No ready PR is open.
+- Merged earlier on 21 December: #97 (`4313112`), #84 (`1bfc88b`), #165 (`2e855a3`), #172 (`27dc311`), #75 (`746badd`). Rebased and merged as new PRs: #195 (`1328978`, replaces #114 and #113), #196 (`1e14dad`, replaces #115), #197 (`efe78a1`, replaces #92; adds the D1 `stripe_checkout_lock` on top of the 409 guard). Closed with a comment: #38, #101, #112, #110, #89, #95, #114, #113, #115, #92. Latest `v0-rebuild`: `efe78a1`.
+- Remaining drafts: #146 (sandbox relay harness, clean), #170, #144, #88, #85, #81, #76 (need product decision and rebase).
 - Detailed triage: `docs/release/open-pr-triage-2026-12-21.md`.
 
 ## Release blockers (21 December 2026)
@@ -56,5 +60,6 @@
 ## Decision
 
 - PR #187, PR #188 and PR #191 are released to production (21 December 2026) after owner approval; staging and production gates for these changes passed.
+- The refreshed API changes (#195, #196, #197) are on staging and in production (21 December 2026, owner-approved); the staging and production release runs passed.
 - Growth Engine V2 activation remains **NO-GO** until the owner approves it and blockers 1–2 are closed or accepted.
-- Next recommended steps: decide on Growth V2 activation (`docs/release/growth-v2-activation-decision-2026-12-21.md`) and decide on the 22 remaining open PRs (refresh or close).
+- Next recommended steps: decide on the 7 remaining draft PRs (#146 sandbox relay; #170, #144, #88, #85, #81, #76 need product decision and rebase) and on Growth V2 activation (`docs/release/growth-v2-activation-decision-2026-12-21.md`).
