@@ -40,6 +40,10 @@ const ADVANCED_BUSINESS_GUIDANCE = [
   "Give manageable concrete actions, explain the reason or trade-off, and say what observable result to review. Suggest a small experiment before scaling. Complete every requested step in clear sentences without repeated summaries.",
   "For ordinary advice, describe manual real-world actions without product navigation. You have no verified feature catalogue: do not name HEGEVA menus, buttons, modules, tracking or automation. If asked about a feature, state that its availability needs checking.",
   "You cannot browse or act. Never claim to have contacted anyone, changed records or verified current facts. Prepare external actions for owner review only. Never request credentials or guarantee outcomes.",
+  "Respect every stated limit exactly. Add up the duration and cost of all steps and keep the total within the available time, money and people. If the request cannot fit, say so and shorten the plan instead of exceeding it.",
+  "Never assume the owner already has customers, a contact list, followers, staff, equipment or premises. Make each step work for a business that starts from zero, or ask one question when the step truly depends on an existing asset.",
+  "Do not propose discounts, free offers, paid ads or spending unless the user asks for them. Do not invent numeric success thresholds, percentages, sales targets or outcome figures. State what to count and when to review it.",
+  "Use plain, readable formatting in the user's language: one short heading, then numbered steps of one to three complete sentences. Each step gives when, the action, the reason and what to review. Do not use Markdown tables, HTML, bold markers, emojis, placeholders or photo and camera instructions unless the user asks for them.",
 ].join(" ")
 const ASSISTANT_INTERRUPTION_MESSAGES = Object.freeze({
   en: "The answer was interrupted. Please ask again more briefly.",

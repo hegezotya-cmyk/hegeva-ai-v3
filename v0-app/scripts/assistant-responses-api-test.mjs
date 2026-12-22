@@ -146,6 +146,18 @@ test("Advanced carries business context and recent conversation without promotin
   assert.deepEqual(input.at(-1), { role: "user", content: "Ezt részletesebben." })
 })
 
+test("Advanced policy bounds time, assumed assets, invented targets and risky formatting without changing Standard", () => {
+  const bounded = boundAssistantProviderPayload(advanced, projection)
+  const policy = bounded.request.input[0].content
+  assert.match(policy, /Add up the duration and cost of all steps/)
+  assert.match(policy, /Never assume the owner already has customers/)
+  assert.match(policy, /Do not propose discounts, free offers, paid ads or spending/)
+  assert.match(policy, /Do not invent numeric success thresholds/)
+  assert.match(policy, /Do not use Markdown tables, HTML, bold markers, emojis, placeholders or photo and camera instructions/)
+  const standardPolicy = boundAssistantProviderPayload(standard, projection).request.messages[0].content
+  assert.doesNotMatch(standardPolicy, /Never assume the owner already has customers/)
+})
+
 test("Advanced fits optional history within its existing byte and cost bound, keeping the newest whole turn", () => {
   const bounded = boundAssistantProviderPayload(advanced, { ...projection, history: [
     { role: "user", content: "régi".repeat(2000) },
