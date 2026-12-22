@@ -1,6 +1,12 @@
 # Open PR triage — 21 December 2026
 
-Snapshot of the open pull requests of `hegezotya-cmyk/hegeva-ai-v3` against `v0-rebuild` at `e1b4863`.
+## Evening update (21 December 2026, owner-approved refresh)
+
+Merged into `v0-rebuild`: #97 (`4313112`), #84 (`1bfc88b`), #165 (`2e855a3`), #172 (`27dc311`), #75 (`746badd`). Rebased and merged as new PRs: #195 (`1328978`, replaces #114 and #113), #196 (`1e14dad`, replaces #115), #197 (`efe78a1`, replaces #92; adds the D1 `stripe_checkout_lock` on top of the 409 guard). Merged docs: #193 (`51f9199`), #194 (`beb980c`). Closed with a comment: #38, #101, #112, #110, #89, #95, #114, #113, #115, #92. Latest `v0-rebuild`: `efe78a1`.
+
+Open PR count: **7** — all Draft against `v0-rebuild`: #76, #81, #85, #88, #144, #146, #170. The sections below describe the morning snapshot and are kept for history.
+
+Morning snapshot of the open pull requests of `hegezotya-cmyk/hegeva-ai-v3` against `v0-rebuild` at `e1b4863`.
 
 Open PR count: **58**. 52 are Draft, 6 are ready for review.
 23 target `v0-rebuild` (22 Draft + #115 ready); 35 target old integration, growth, recovery or visual-system branches from September–November.
