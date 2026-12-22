@@ -108,6 +108,14 @@ jobs:
         working-directory: v0-app
         run: npm run audit:owner-operating-picture
 
+      - name: Message follow-up audit
+        working-directory: v0-app
+        run: npm run audit:message-follow-up
+
+      - name: External action governance audit
+        working-directory: v0-app
+        run: npm run audit:external-actions
+
       - name: Customer reengagement checks
         working-directory: v0-app
         run: npm run test:customer-reengagement
