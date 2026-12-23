@@ -148,14 +148,30 @@ test("Advanced carries business context and recent conversation without promotin
 
 test("Advanced policy bounds time, assumed assets, invented targets and risky formatting without changing Standard", () => {
   const bounded = boundAssistantProviderPayload(advanced, projection)
+  assert.equal(bounded.ok, true)
   const policy = bounded.request.input[0].content
-  assert.match(policy, /Add up the duration and cost of all steps/)
-  assert.match(policy, /Never assume the owner already has customers/)
-  assert.match(policy, /Do not propose discounts, free offers, paid ads or spending/)
-  assert.match(policy, /Do not invent numeric success thresholds/)
-  assert.match(policy, /Do not use Markdown tables, HTML, bold markers, emojis, placeholders or photo and camera instructions/)
+  assert.match(policy, /Before writing, add up the minutes of every numbered step/)
+  assert.match(policy, /The total must not exceed the limit/)
+  assert.match(policy, /Put one duration at each step's end/)
+  assert.match(policy, /Never assume the owner has customers/)
+  assert.match(policy, /friends and family who help/)
+  assert.match(policy, /Do not ask a friend, relative, employee or existing contact to call, message or promote/)
+  assert.match(policy, /free surveys, free estimates, free consultations, free samples/)
+  assert.match(policy, /spending on printing, leaflets, travel or tools unless asked/)
+  assert.match(policy, /Do not invent numeric thresholds, percentages, sales targets, conversion rates, lead counts, customer counts, age ranges or outcome figures/)
+  assert.match(policy, /Never write '2–3 calls means success'/)
+  assert.match(policy, /Use plain text only in the user's language/)
+  assert.match(policy, /one short heading line, then numbered steps/)
+  assert.match(policy, /Do not use Markdown or rich formatting: no \*\* or __, no # headings, no bullet lists, no blockquotes, no code blocks or backticks, no tables, no HTML, no emojis or symbols/)
+  assert.match(policy, /Add no sub-bullets, checklists or extra notes/)
+  assert.match(policy, /Do not use placeholders such as \[Cégnév\], sample URLs or phone numbers/)
+  assert.match(policy, /Do not tell the user to take photos or use a camera unless asked/)
+  assert.match(policy, /Check: step minutes fit the limit/)
   const standardPolicy = boundAssistantProviderPayload(standard, projection).request.messages[0].content
-  assert.doesNotMatch(standardPolicy, /Never assume the owner already has customers/)
+  assert.doesNotMatch(standardPolicy, /Never assume the owner has customers/)
+  assert.doesNotMatch(standardPolicy, /one short heading line, then numbered steps/)
+  const { model, ...payload } = bounded.request
+  assert.ok(new TextEncoder().encode(JSON.stringify(payload)).length <= 4096)
 })
 
 test("Advanced fits optional history within its existing byte and cost bound, keeping the newest whole turn", () => {
@@ -169,6 +185,18 @@ test("Advanced fits optional history within its existing byte and cost bound, ke
   const { model, ...payload } = bounded.request
   assert.ok(new TextEncoder().encode(JSON.stringify(payload)).length <= 4096)
   assert.equal(bounded.reservation.neurons, 271)
+})
+
+test("Advanced keeps authenticated workspace facts ahead of optional history when space is tight", () => {
+  const workspaceContext = "customers=2; open_tasks=1; overdue_invoices=0; outstanding_GBP=0.00"
+  const bounded = boundAssistantProviderPayload(advanced, { ...projection, workspaceContext, history: [
+    { role: "user", content: "Korábbi üzleti részlet. ".repeat(25) },
+  ] })
+  assert.equal(bounded.ok, true)
+  assert.ok(bounded.request.input.some(m => m.role === "user" && m.content.includes("customers=2")))
+  assert.equal(bounded.request.input.at(-1).content, projection.prompt)
+  const { model, ...payload } = bounded.request
+  assert.ok(new TextEncoder().encode(JSON.stringify(payload)).length <= 4096)
 })
 
 test("Standard ignores optional Advanced context and retains exactly its established request", () => {
