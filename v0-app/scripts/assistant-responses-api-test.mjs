@@ -225,6 +225,9 @@ test("Advanced answer gate blocks invented amounts, years, counts, time promises
     ["Terv\n\n1. Készíts listát.\n\nÁrak:\n2. Tervezés\n3. Kivitelezés", "mixed-numbering"],
     ["Terv\n\n1. Kérj ajánlást az eddigi ügyfeleidtől.", "assumed-history"],
     ["Terv\n\n1. Kérj ajánlást a jelenlegi 1 ügyfélhez is.", "assumed-history"],
+    ["Terv\n\n1. Kérj ajánlást a korábbi ügyfelekkel.", "assumed-history"],
+    ["Terv\n\n1. Használd a portfóliódból a legjobb munkát.", "assumed-history"],
+    ["Terv\n\n1. Kérj 3 ügyféllel visszajelzést.", "ungrounded-count"],
   ]
   for (const [answer, expected] of cases) {
     assert.ok(findAdvancedUngroundedIssues(answer, businessQuestion).includes(expected), `${expected} missed in: ${answer}`)
@@ -233,6 +236,18 @@ test("Advanced answer gate blocks invented amounts, years, counts, time promises
 test("Advanced answer gate accepts user-stated numbers and plan wording", () => {
   const good = "Ügyfélszerzés heti 2 óra keretben\n\n1. Írd le, kik a valószínű ügyfeleid, mert ez adja a fókuszt. A végén ellenőrizd, hogy a leírás illik-e a munkádhoz.\n\n2. Válassz egy csatornát, és készíts rövid bemutatkozó üzenetet. A végén olvasd fel hangosan, hogy érthető-e."
   assert.deepEqual(findAdvancedUngroundedIssues(good, businessQuestion), [])
+})
+test("Advanced answer gate keeps grounded time, headings, paragraphs, advice and personal-data wording", () => {
+  const allowed = [
+    "Heti terv\n\n1. Írd le a célod, mert ez adja a fókuszt.\n\nEz segít a döntésben.\n\n2. Válassz egy csatornát.",
+    "A teljes terv heti 2 órát igényel, ezért a két óra kereten belül marad.",
+    "Készíts portfóliót a munkáidból, és mutasd meg az ügyfeleknek.",
+    "A 2 személyes adatot ne oszd meg.",
+    "Heti terv:\n\n1. Írd le a célod.\n2. Válassz csatornát.",
+  ]
+  for (const answer of allowed) {
+    assert.deepEqual(findAdvancedUngroundedIssues(answer, businessQuestion), [], `false positive in: ${answer}`)
+  }
 })
 test("Advanced rejects an ungrounded answer instead of returning it as a successful answer", async () => {
   const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Terv\n\n1. Készíts ajánlatot 5 000 Ft/m² áron." }] }] }

@@ -522,18 +522,34 @@ const ADVANCED_NUMBER_WORDS = Object.freeze({
   nyolc: "8", eight: "8", kilenc: "9", nine: "9", tíz: "10", ten: "10",
 })
 const ADVANCED_ASSUMED_HISTORY = [
-  /(?<![\p{L}])(?:eddigi|meglévő|jelenlegi|korábbi)\s+(?:\d+\s+)?(?:ügyfél|ügyfele(?:id|ink|i)?|partner|partnere(?:id|ink)?)(?:től|nek|hez|re|nél|vel|t|ül)?(?![\p{L}])/giu,
+  // The assumption word before the noun carries the claim, so any Hungarian
+  // suffix on the noun belongs to it: "ügyfelekkel" and "ügyfeleiddel" are
+  // the same claim as "ügyfeleidtől". Suffixed forms shorten é to e
+  // ("ügyfél" -> "ügyfele..."), so both vowels are matched.
+  /(?<![\p{L}])(?:eddigi|meglévő|jelenlegi|korábbi)\s+(?:\d+\s+)?(?:ügyf[eé]l|partner)\p{L}*/giu,
   /(?<![\p{L}])referencia(?:fotó|kép|videó|munka|projekt)(?:id|ink)?(?![\p{L}])/giu,
-  /(?<![\p{L}])portfólió(?:d|ja|nk)?(?![\p{L}])/giu,
+  // Only a possessive form assumes an existing portfolio. Advice such as
+  // "Készíts portfóliót" is not an assumption.
+  /(?<![\p{L}])portfólió(?:d|id|ink|nk|ja|juk|jaink)\p{L}*/giu,
 ]
+function advancedNumberVariants(token) {
+  const variants = new Set([token])
+  const decimal = token.match(/^(.*?\d)([.,])(\d{1,2})$/u)
+  if (decimal) {
+    // "2,5" and "2.5" are the same decimal number.
+    variants.add(`${decimal[1]}.${decimal[3]}`)
+    variants.add(`${decimal[1]},${decimal[3]}`)
+  } else {
+    // "5 000", "5.000", "5,000" and "5000" are the same grouped integer.
+    variants.add(token.replace(/[\s\u00a0\u202f.,]/gu, ""))
+  }
+  return [...variants]
+}
 function advancedNumberTokens(text) {
   const tokens = new Set()
-  const clean = value => value.replace(/[\s\u00a0\u202f]/gu, "").replace(/[.,]$/u, "")
   for (const match of text.matchAll(/\d+(?:[\s\u00a0\u202f.,]\d+)*/gu)) {
-    const token = clean(match[0])
-    tokens.add(token)
-    tokens.add(token.replace(/[.,]/gu, ""))
-    tokens.add(token.replace(/\./gu, ","))
+    const token = match[0].replace(/[\s\u00a0\u202f]/gu, "").replace(/[.,]$/u, "")
+    if (token) for (const variant of advancedNumberVariants(token)) tokens.add(variant)
   }
   for (const match of text.matchAll(/[\p{L}]+/gu)) {
     const digit = ADVANCED_NUMBER_WORDS[match[0].toLocaleLowerCase("hu")]
@@ -548,34 +564,45 @@ export function findAdvancedUngroundedIssues(value, source = "") {
   const sourceLower = sourceText.toLocaleLowerCase("hu")
   const inSource = raw => {
     const token = raw.replace(/[\s\u00a0\u202f]/gu, "").replace(/[.,]$/u, "")
-    return sourceTokens.has(token) || sourceTokens.has(token.replace(/[.,]/gu, "")) || sourceTokens.has(token.replace(/\./gu, ","))
+    if (!token) return false
+    return advancedNumberVariants(token).some(variant => sourceTokens.has(variant))
   }
   const issues = new Set()
-  for (const match of value.matchAll(/(?:£|€|\$)\s*\d[\d\s\u00a0\u202f.,]*|\d[\d\s\u00a0\u202f.,]*\s*(?:Ft|font|GBP|EUR|USD|£|€|\$)(?![A-Za-z])/giu)) {
-    const digits = match[0].match(/\d[\d\s\u00a0\u202f.,]*/u)?.[0] || ""
+  const labelOnly = line => /^[ \t]*[\p{Lu}][\p{L} .\/-]{0,30}\s*:\s*(?:\([^)\n]{0,30}\))?[ \t]*$/u.test(line)
+  const lines = value.split("\n")
+  for (const match of value.matchAll(/(?:£|€|\$)[ \t]*\d+(?:[ \u00a0\u202f.,]\d+)*|\d+(?:[ \u00a0\u202f.,]\d+)*[ \t]*(?:Ft|font|GBP|EUR|USD|£|€|\$)(?!\p{L})/giu)) {
+    const digits = match[0].match(/\d+(?:[ \u00a0\u202f.,]\d+)*/u)?.[0] || ""
     if (digits && !inSource(digits)) { issues.add("ungrounded-amount"); break }
   }
   for (const match of value.matchAll(/(?<![\d.,])(?:19|20)\d{2}(?!\d)/gu)) {
     if (!inSource(match[0])) { issues.add("ungrounded-year"); break }
   }
-  if (/(?:pontosan|exactly)\s+\d+(?:[.,]\d+)?\s*(?:órát|percet|napot|hetet|hónapot|hours?|minutes?|days?|weeks?|months?)(?![\p{L}])|(?<![\p{L}])\d+(?:[.,]\d+)?\s*(?:órát|percet)\s+(?:igényel|vesz igénybe)(?![\p{L}])/iu.test(value)) {
-    issues.add("unsupported-time-claim")
-  }
-  for (const line of value.split("\n")) {
-    if (/^[ \t]*[\p{Lu}][\p{L} .\/-]{0,30}\s*:\s*(?:\([^)\n]{0,30}\))?[ \t]*$/u.test(line)) { issues.add("empty-label"); break }
+  // "pontosan" always asserts exactness. A plain duration that matches the
+  // user's own number ("két óra" -> "2 órát") is grounded and stays allowed.
+  for (const match of value.matchAll(/(?:pontosan|exactly)\s+(\d+(?:[.,]\d+)?)\s*(?:órát|percet|napot|hetet|hónapot|hours?|minutes?|days?|weeks?|months?)(?![\p{L}])|(?<![\p{L}])(\d+(?:[.,]\d+)?)\s*(?:órát|percet)\s+(?:igényel|vesz igénybe)(?![\p{L}])/giu)) {
+    if (/^(?:pontosan|exactly)/iu.test(match[0]) || !inSource(match[1] || match[2])) { issues.add("unsupported-time-claim"); break }
   }
   if (/:\s*\(\s*(?:ha van|ha van ilyen|opcionális|optional|if any|if available)\s*\)/iu.test(value)) issues.add("empty-label")
-  if (/[\p{Lu}][\p{L} .\/-]{0,25}:\s+(?=[\p{Lu}][\p{L} .\/-]{0,25}:)/u.test(value)) issues.add("empty-label")
+  for (let index = 0; index < lines.length; index += 1) {
+    if (!labelOnly(lines[index])) continue
+    // A heading followed by content ("Heti terv:" + a list) is not an empty label.
+    const next = lines.slice(index + 1).find(line => line.trim())
+    if (!next || labelOnly(next)) { issues.add("empty-label"); break }
+  }
+  // Two labels on the same line are empty labels.
+  if (/(?<![\p{L}])[\p{Lu}][\p{L} .\/-]{0,25}:[ \t]+(?=[\p{Lu}][\p{L} .\/-]{0,25}:)/u.test(value)) issues.add("empty-label")
+  // Numbering that resumes after a label restarts a list. A normal paragraph
+  // between steps is not a restarted list.
   let lastStep = 0
   let broken = false
-  for (const line of value.split("\n")) {
+  for (const line of lines) {
     const step = line.match(/^[ \t]*(\d+)[.)][ \t]+\S/u)
     if (step) {
       const number = Number(step[1])
       if (lastStep && number === lastStep + 1 && broken) { issues.add("mixed-numbering"); break }
       lastStep = number
       broken = false
-    } else if (line.trim()) broken = true
+    } else if (labelOnly(line)) broken = true
   }
   for (const pattern of ADVANCED_ASSUMED_HISTORY) {
     for (const match of value.matchAll(pattern)) {
@@ -583,7 +610,9 @@ export function findAdvancedUngroundedIssues(value, source = "") {
     }
     if (issues.has("assumed-history")) break
   }
-  for (const match of value.matchAll(/(?<![\p{L}\d])(\d+)\s*(?:fő|személy(?:es)?|ügyfél(?:hez|nek|re|t|ől|e|ed|em|ek)?|ajánlás(?:t)?|alkalom(?:mal)?|db|darab)(?![\p{L}])/giu)) {
+  // Counts accept any Hungarian case suffix ("2 ügyféllel", "5 ajánlással").
+  // "személyes adat" is personal data, not a person count.
+  for (const match of value.matchAll(/(?<![\p{L}\d])(\d+)\s*(?:(?:fő|személy(?:es)?(?!\s*adat)|db|darab)(?![\p{L}])|(?:ügyfél|ajánlás|alkalom)\p{L}*)/giu)) {
     if (!inSource(match[1])) { issues.add("ungrounded-count"); break }
   }
   return [...issues]
