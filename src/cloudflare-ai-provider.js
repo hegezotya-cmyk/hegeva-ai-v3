@@ -531,6 +531,8 @@ const ADVANCED_ASSUMED_HISTORY = [
   // Only a possessive form assumes an existing portfolio. Advice such as
   // "Készíts portfóliót" is not an assumption.
   /(?<![\p{L}])portfólió(?:d|id|ink|nk|ja|juk|jaink)\p{L}*/giu,
+  // "referenciákat (ha vannak)" assumes that references exist.
+  /(?<![\p{L}])referenci[áa]\p{L}*\s*\(\s*ha\s+van(?:nak)?\s*\)/giu,
 ]
 // Named platforms and tools count as invented channels unless the user or the
 // context names them. Hungarian suffixes attach to the brand ("Facebookon",
@@ -589,12 +591,31 @@ export function findAdvancedUngroundedIssues(value, source = "") {
   for (const match of value.matchAll(/(?<![\d.,])(?:19|20)\d{2}(?!\d)/gu)) {
     if (!inSource(match[0])) { issues.add("ungrounded-year"); break }
   }
+  // A percent is allowed only when the source has the same number and a
+  // percent form. "10 %" (with a space) and "10%-os" are both matched.
+  if (sourceLower.includes("%") || /százalék/u.test(sourceLower)) {
+    for (const match of value.matchAll(/(?<![\p{L}\d])(\d+(?:[.,]\d+)?)\s*(?:%|százalék\p{L}*)/giu)) {
+      if (!inSource(match[1])) { issues.add("ungrounded-percent"); break }
+    }
+  } else if (/(?<![\p{L}\d])\d+(?:[.,]\d+)?\s*(?:%|százalék\p{L}*)/giu.test(value)) {
+    issues.add("ungrounded-percent")
+  }
+  // A numeric range ("20–30", "5-10") is allowed only when the source has
+  // both endpoints. Dates and phone-like chains are excluded by the guards.
+  for (const match of value.matchAll(/(?<![\d.,\/-])(\d{1,3})\s*[\u2013\u2014-]\s*(\d{1,3})(?![\d.,\/-])/gu)) {
+    if (!inSource(match[1]) || !inSource(match[2])) { issues.add("ungrounded-range"); break }
+  }
   // "pontosan" always asserts exactness. A plain duration that matches the
   // user's own number ("két óra" -> "2 órát") is grounded and stays allowed.
   for (const match of value.matchAll(/(?:pontosan|exactly)\s+(\d+(?:[.,]\d+)?)\s*(?:órát|percet|napot|hetet|hónapot|hours?|minutes?|days?|weeks?|months?)(?![\p{L}])|(?<![\p{L}])(\d+(?:[.,]\d+)?)\s*(?:órát|percet)\s+(?:igényel|vesz igénybe)(?![\p{L}])/giu)) {
     if (/^(?:pontosan|exactly)/iu.test(match[0]) || !inSource(match[1] || match[2])) { issues.add("unsupported-time-claim"); break }
   }
-  if (/:\s*\(\s*(?:ha van|ha van ilyen|opcionális|optional|if any|if available)\s*\)/iu.test(value)) issues.add("empty-label")
+  if (/:\s*\(\s*(?:ha van(?:nak)?(?:\s+ilyen)?|opcionális|optional|if any|if available)\s*\)/iu.test(value)) issues.add("empty-label")
+  // Any minute or hour budget must use a number from the source, with or
+  // without "igényel". "30 perc a listára" is checked like "30 percet igényel".
+  for (const match of value.matchAll(/(?<![\p{L}\d])(\d+(?:[.,]\d+)?)\s*(?:perc|ór[áa])\p{L}*/giu)) {
+    if (!inSource(match[1])) { issues.add("unsupported-time-claim"); break }
+  }
   for (let index = 0; index < lines.length; index += 1) {
     if (!labelOnly(lines[index])) continue
     // A heading followed by content ("Heti terv:" + a list) is not an empty label.
