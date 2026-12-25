@@ -4779,7 +4779,7 @@ QUALITY RULES:
                       assistantPhase = "provider_result_rejected";
                       assistantProviderReason = [
                         "provider-disabled", "invalid-projection", "provider-input-too-large",
-                        "missing-response", "timeout", "provider-failure",
+                        "missing-response", "ungrounded-response", "timeout", "provider-failure",
                       ].includes(adapted.reason) ? adapted.reason : "unknown";
                       const unavailable = new Error("Workers AI unavailable");
                       unavailable.name = timedOut ? "HEGEVA_AI_TIMEOUT" : "HEGEVA_PROVIDER_UNAVAILABLE";
