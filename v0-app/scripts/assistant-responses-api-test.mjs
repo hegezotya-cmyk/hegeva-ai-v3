@@ -228,6 +228,13 @@ test("Advanced answer gate blocks invented amounts, years, counts, time promises
     ["Terv\n\n1. Kérj ajánlást a korábbi ügyfelekkel.", "assumed-history"],
     ["Terv\n\n1. Használd a portfóliódból a legjobb munkát.", "assumed-history"],
     ["Terv\n\n1. Kérj 3 ügyféllel visszajelzést.", "ungrounded-count"],
+    ["Terv\n\n1. Posztolj a Facebook csoportban.", "ungrounded-channel"],
+    ["Terv\n\n1. Készíts képet az Instagramra.", "ungrounded-channel"],
+    ["Terv\n\n1. Készíts bejegyzést a Google My Business oldalon.", "ungrounded-channel"],
+    ["Terv\n\n1. Vezesd a listát Excelben.", "ungrounded-channel"],
+    ["Terv\n\n1. Oszd meg a Google Sheets táblázatot.", "ungrounded-channel"],
+    ["Terv\n\n1. Hirdess a Facebookon és az Instagramon.", "ungrounded-channel"],
+    ["A Google-keresés mellett a Google My Business is segít.", "ungrounded-channel"],
   ]
   for (const [answer, expected] of cases) {
     assert.ok(findAdvancedUngroundedIssues(answer, businessQuestion).includes(expected), `${expected} missed in: ${answer}`)
@@ -243,11 +250,20 @@ test("Advanced answer gate keeps grounded time, headings, paragraphs, advice and
     "A teljes terv heti 2 órát igényel, ezért a két óra kereten belül marad.",
     "Készíts portfóliót a munkáidból, és mutasd meg az ügyfeleknek.",
     "A 2 személyes adatot ne oszd meg.",
-    "Heti terv:\n\n1. Írd le a célod.\n2. Válassz csatornát.",
+    "Heti terv:\n\n1. Írd le a célod.\n2. Válassz csatornát.\n3. Vezesd a listát egy táblázatban.",
   ]
   for (const answer of allowed) {
     assert.deepEqual(findAdvancedUngroundedIssues(answer, businessQuestion), [], `false positive in: ${answer}`)
   }
+  const googleSource = `${businessQuestion} Posztolj a Google My Business oldalon, és a Google-keresésre is figyelj.`
+  assert.deepEqual(findAdvancedUngroundedIssues("Terv\n\n1. Készíts bejegyzést a Google My Business oldalon.", googleSource), [])
+  assert.deepEqual(findAdvancedUngroundedIssues("Terv\n\n1. Posztolj a Facebook csoportban és Instagramon.", `${businessQuestion} A Facebook csoportban és az Instagramon hirdetek.`), [])
+  assert.deepEqual(findAdvancedUngroundedIssues("Terv\n\n1. Vezesd a listát Excelben és Google Sheetsben.", `${businessQuestion} A listát Excelben és Google Sheetsben vezetem.`), [])
+})
+test("Advanced answer gate flags invented channels in the 2026-12-25 live answer", () => {
+  const liveAnswer = "Ügyfélszerzés heti 2 órás keretben – Kertészeti vállalkozás\n\n1. Határozzuk meg a célcsoportot: 20–30 potenciális címzettet.\n\n3. Osszuk szét a 2 órát: 30 perc a lista összeállítására, 45 perc a szórólap elkészítésére, 30 perc a közösségi média (Facebook helyi csoportok, Instagram) posztolásra, 15 perc a megkeresésre.\n\n5. Vezesd a táblázatot Excelben vagy Google Sheetsben, és posztolj a Google My Business bejegyzésben."
+  const issues = findAdvancedUngroundedIssues(liveAnswer, businessQuestion)
+  assert.ok(issues.includes("ungrounded-channel"), `ungrounded-channel missed in: ${issues}`)
 })
 test("Advanced rejects an ungrounded answer instead of returning it as a successful answer", async () => {
   const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Terv\n\n1. Készíts ajánlatot 5 000 Ft/m² áron." }] }] }

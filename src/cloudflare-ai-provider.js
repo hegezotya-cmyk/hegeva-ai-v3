@@ -532,6 +532,18 @@ const ADVANCED_ASSUMED_HISTORY = [
   // "Készíts portfóliót" is not an assumption.
   /(?<![\p{L}])portfólió(?:d|id|ink|nk|ja|juk|jaink)\p{L}*/giu,
 ]
+// Named platforms and tools count as invented channels unless the user or the
+// context names them. Hungarian suffixes attach to the brand ("Facebookon",
+// "Excelben"), so the brand stem is matched and compared with the source. A
+// generic word such as "csatorna" or "táblázat" is not flagged. Limitation: if
+// the source names a brand ("Google"), any product of that brand passes.
+const ADVANCED_NAMED_CHANNELS = [
+  "facebook", "instagram", "google", "gmail", "youtube", "tiktok", "linkedin", "pinterest",
+  "messenger", "whatsapp", "viber", "telegram", "twitter", "canva", "excel", "powerpoint",
+  "word", "dropbox", "notion", "trello", "slack", "mailchimp", "wix", "shopify", "squarespace",
+  "hubspot", "hootsuite",
+]
+const ADVANCED_NAMED_CHANNEL_PATTERN = new RegExp(`(?<![\\p{L}])(${ADVANCED_NAMED_CHANNELS.join("|")})\\p{L}*`, "giu")
 function advancedNumberVariants(token) {
   const variants = new Set([token])
   const decimal = token.match(/^(.*?\d)([.,])(\d{1,2})$/u)
@@ -609,6 +621,9 @@ export function findAdvancedUngroundedIssues(value, source = "") {
       if (!sourceLower.includes(match[0].toLocaleLowerCase("hu"))) { issues.add("assumed-history"); break }
     }
     if (issues.has("assumed-history")) break
+  }
+  for (const match of value.matchAll(ADVANCED_NAMED_CHANNEL_PATTERN)) {
+    if (!sourceLower.includes(match[1].toLocaleLowerCase("hu"))) { issues.add("ungrounded-channel"); break }
   }
   // Counts accept any Hungarian case suffix ("2 ügyféllel", "5 ajánlással").
   // "személyes adat" is personal data, not a person count.
