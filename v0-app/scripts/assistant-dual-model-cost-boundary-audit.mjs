@@ -87,6 +87,33 @@ try {
   assert.equal(next.reserved, true)
   assert.equal((await releaseAssistantDailyAdmission(env, { operationId: next.operationId })).settled, true)
 
+  // D1 reports total changes, so a reservation update with its bucket trigger reports 2.
+  const d1Changes = (before) => Number(db.prepare("SELECT total_changes() AS n").get().n) - before
+  const d1Env = { DB: {
+    prepare(sql) { return { bind(...values) { return {
+      async first() { return db.prepare(sql).get(...values) },
+      async run() { const before = Number(db.prepare("SELECT total_changes() AS n").get().n); db.prepare(sql).run(...values); return { meta: { changes: d1Changes(before) } } },
+    } } } },
+    async batch(statements) {
+      db.exec("BEGIN IMMEDIATE")
+      try { const result = []; for (const statement of statements) result.push(await statement.run()); db.exec("COMMIT"); return result }
+      catch (error) { db.exec("ROLLBACK"); throw error }
+    },
+  } }
+  const d1Config = readAssistantDailyAdmissionConfig({ AI_DAILY_REQUEST_CEILING: "2", AI_DAILY_NEURON_CEILING: "271" })
+  const d1Reserve = await reserveAssistantDailyAdmission(d1Env, { operationId: "66666666-6666-4666-8666-666666666666", day: "2026-09-27", tier: "advanced", reservationNeurons: 271, config: d1Config })
+  assert.equal(d1Reserve.reserved, true)
+  const d1Release = await releaseAssistantDailyAdmission(d1Env, { operationId: d1Reserve.operationId })
+  assert.equal(d1Release.settled, true, "a trigger-counted release must count as settled")
+  assert.equal(d1Release.duplicate, false)
+  const d1SettleReserve = await reserveAssistantDailyAdmission(d1Env, { operationId: "77777777-7777-4777-8777-777777777777", day: "2026-09-28", tier: "advanced", reservationNeurons: 271, config: d1Config })
+  assert.equal(d1SettleReserve.reserved, true)
+  const d1Settle = await settleAssistantDailyAdmission(d1Env, { operationId: d1SettleReserve.operationId, actualNeurons: 100 })
+  assert.equal(d1Settle.settled, true, "a trigger-counted settlement must count as settled")
+  assert.equal(d1Settle.duplicate, false)
+  const d1Bucket = db.prepare("SELECT reservedRequests, settledRequests, reservedNeurons, settledNeurons FROM assistant_daily_model_buckets WHERE day = ?").get("2026-09-28")
+  assert.deepEqual({ ...d1Bucket }, { reservedRequests: 0, settledRequests: 1, reservedNeurons: 0, settledNeurons: 100 })
+
   const concurrentConfig = readAssistantDailyAdmissionConfig({ AI_DAILY_REQUEST_CEILING: "2", AI_DAILY_NEURON_CEILING: "271" })
   const concurrent = await Promise.all([
     reserveAssistantDailyAdmission(env, { operationId: "44444444-4444-4444-8444-444444444444", day: "2026-09-26", tier: "advanced", reservationNeurons: 271, config: concurrentConfig }),
