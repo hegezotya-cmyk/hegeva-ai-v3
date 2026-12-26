@@ -282,6 +282,7 @@ test("Advanced rejects an ungrounded answer instead of returning it as a success
   const result = await invokeAssistantWorkersAiText(envFor(response), projection, { tier: advanced })
   assert.equal(result.ok, false)
   assert.equal(result.reason, "ungrounded-response")
+  assert.deepEqual(result.issues, ["ungrounded-amount"])
 })
 test("Advanced keeps authenticated workspace totals as account facts, not business assumptions", () => {
   const bounded = boundAssistantProviderPayload(advanced, { ...projection, workspaceContext: "customers=2; open_tasks=1" })
@@ -341,7 +342,7 @@ function accounting() {
   }
   return { db, env: { DB } }
 }
-for (const failureKind of ["timeout", "incomplete", "success"]) test(`Real chat HTTP route forwards context and settles ${failureKind} exactly once before releasing concurrency`, async () => {
+for (const failureKind of ["timeout", "incomplete", "ungrounded", "success"]) test(`Real chat HTTP route forwards context and settles ${failureKind} exactly once before releasing concurrency`, async () => {
   const { db, env } = accounting()
   let released = false
   let providerInput
@@ -349,7 +350,7 @@ for (const failureKind of ["timeout", "incomplete", "success"]) test(`Real chat 
     for (const name of ["0027_assistant_cost_guard.sql", "0029_assistant_daily_model_admission.sql"]) db.exec(readFileSync(new URL(`../../migrations/${name}`, import.meta.url), "utf8"))
     db.exec("CREATE TABLE user_plans(userId TEXT PRIMARY KEY,plan TEXT,createdAt TEXT,updatedAt TEXT); INSERT INTO user_plans VALUES('route-timeout','premium','2026-10-29','2026-10-29')")
     db.exec("CREATE TABLE workspace_data(userId TEXT,dataType TEXT,data TEXT); INSERT INTO workspace_data VALUES('route-timeout','customers','[{\"id\":\"c1\"},{\"id\":\"c2\"}]')")
-    Object.assign(env, { AI_PROVIDER_ENABLED: "enabled", AI_GLOBAL_KILL_SWITCH: "disabled", AI_PUBLIC_ASSISTANT_ENABLED: "enabled", AI_ADVANCED_ASSISTANT_CREDIT_COST: "8", AI_DAILY_REQUEST_CEILING: "6", AI_DAILY_NEURON_CEILING: "1000", AI_GLOBAL_INCLUDED_BUDGET_UNITS: "1000", AI_GLOBAL_PREPAID_BUDGET_UNITS: "1000", AI_GLOBAL_EMERGENCY_CAP_UNITS: "1000", AI_GLOBAL_REQUEST_RESERVATION_UNITS: "271", AI: { async run() { if (failureKind === "timeout") throw new DOMException("Timed out", "AbortError"); return { ...completed(), status: "incomplete", incomplete_details: { reason: "max_output_tokens" } } } }, RATE_LIMITER: { getByName() { return { async admit(now, leaseMs) { assert.equal(leaseMs, 65000); return { allowed: true, token: "test-lease" } }, async release(token) { assert.equal(token, "test-lease"); released = true } } } } })
+    Object.assign(env, { AI_PROVIDER_ENABLED: "enabled", AI_GLOBAL_KILL_SWITCH: "disabled", AI_PUBLIC_ASSISTANT_ENABLED: "enabled", AI_ADVANCED_ASSISTANT_CREDIT_COST: "8", AI_DAILY_REQUEST_CEILING: "6", AI_DAILY_NEURON_CEILING: "1000", AI_GLOBAL_INCLUDED_BUDGET_UNITS: "1000", AI_GLOBAL_PREPAID_BUDGET_UNITS: "1000", AI_GLOBAL_EMERGENCY_CAP_UNITS: "1000", AI_GLOBAL_REQUEST_RESERVATION_UNITS: "271", AI: { async run() { if (failureKind === "timeout") throw new DOMException("Timed out", "AbortError"); if (failureKind === "ungrounded") return { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Terv\n\n1. Készíts ajánlatot 5 000 Ft/m² áron." }] }] }; return { ...completed(), status: "incomplete", incomplete_details: { reason: "max_output_tokens" } } } }, RATE_LIMITER: { getByName() { return { async admit(now, leaseMs) { assert.equal(leaseMs, 65000); return { allowed: true, token: "test-lease" } }, async release(token) { assert.equal(token, "test-lease"); released = true } } } } })
     const operationId = crypto.randomUUID()
     const originalRun = env.AI.run
     env.AI.run = async (model, input) => { providerInput = input; return failureKind === "success" ? completed() : originalRun(model, input) }
@@ -362,6 +363,11 @@ for (const failureKind of ["timeout", "incomplete", "success"]) test(`Real chat 
       assert.equal(body.response, answer)
     } else {
       assert.equal(body.code, failureKind === "timeout" ? "ASSISTANT_TIMEOUT" : "ASSISTANT_REQUEST_FAILED")
+      if (failureKind === "ungrounded") {
+        assert.equal(body.error, "Assistant could not complete the answer. Reserved credits were returned.")
+        assert.equal(body.reason, "ungrounded-response")
+        assert.deepEqual(body.issues, ["ungrounded-amount"])
+      }
       assert.equal(body.creditsRefunded, true)
       assert.equal(body.assistantOperationId, operationId)
     }

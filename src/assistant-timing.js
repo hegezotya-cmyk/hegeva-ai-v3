@@ -11,5 +11,5 @@ export function assistantRefundedFailureResponse(error, operationId) {
   const timeout = assistantTimeoutResponse(error, operationId)
   if (timeout) return timeout
   if (error?.name !== "HEGEVA_PROVIDER_UNAVAILABLE" || error?.creditsRefunded !== true) return null
-  return Response.json({ error: "Assistant could not complete the answer. Reserved credits were returned.", code: "ASSISTANT_REQUEST_FAILED", creditsRefunded: true, assistantOperationId: operationId }, { status: 502, headers: { "Cache-Control": "no-store" } })
+  return Response.json({ error: "Assistant could not complete the answer. Reserved credits were returned.", code: "ASSISTANT_REQUEST_FAILED", ...(error?.providerReason ? { reason: error.providerReason } : {}), ...(Array.isArray(error?.providerIssues) && error.providerIssues.length ? { issues: error.providerIssues } : {}), creditsRefunded: true, assistantOperationId: operationId }, { status: 502, headers: { "Cache-Control": "no-store" } })
 }

@@ -4341,6 +4341,7 @@ export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {
       let assistantOperationId = null;
       let assistantPhase = "session_lookup";
       let assistantProviderReason = null;
+      let assistantProviderIssues = null;
 
       try {
         const user =
@@ -4781,8 +4782,11 @@ QUALITY RULES:
                         "provider-disabled", "invalid-projection", "provider-input-too-large",
                         "missing-response", "ungrounded-response", "timeout", "provider-failure",
                       ].includes(adapted.reason) ? adapted.reason : "unknown";
+                      assistantProviderIssues = Array.isArray(adapted.issues) ? adapted.issues : null;
                       const unavailable = new Error("Workers AI unavailable");
                       unavailable.name = timedOut ? "HEGEVA_AI_TIMEOUT" : "HEGEVA_PROVIDER_UNAVAILABLE";
+                      unavailable.providerReason = assistantProviderReason;
+                      if (assistantProviderIssues?.length) unavailable.providerIssues = assistantProviderIssues;
                       unavailable.creditsRefunded = settlement.quotaSettlementState === "refunded" || settlement.creditsRefunded === true;
                       throw unavailable;
                     }
@@ -4937,6 +4941,7 @@ QUALITY RULES:
         logFailure("ai_chat_handler_failed", error, {
           phase: assistantPhase,
           ...(assistantProviderReason ? { providerReason: assistantProviderReason } : {}),
+          ...(assistantProviderIssues?.length ? { providerIssues: assistantProviderIssues } : {}),
         });
 
         if (!isX20ActionForError) {

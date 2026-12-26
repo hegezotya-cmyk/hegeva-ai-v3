@@ -450,7 +450,8 @@ export async function invokeAssistantWorkersAiText(env, projection, { tier, sign
         projection.workspaceContext,
         projection.businessContext,
       ].filter(item => typeof item === "string").join("\n")
-      if (findAdvancedUngroundedIssues(normalized, groundingSource).length) return { ok: false, reason: "ungrounded-response", metrics }
+      const issues = findAdvancedUngroundedIssues(normalized, groundingSource)
+      if (issues.length) return { ok: false, reason: "ungrounded-response", issues, metrics }
       return { ok: true, response: normalized, metrics }
     }
     const choice = Array.isArray(response?.choices) ? response.choices[0] : null
