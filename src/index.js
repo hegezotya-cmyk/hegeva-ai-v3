@@ -9,6 +9,7 @@ import {
 import { reserveAIUsage } from "./ai-quota-reservation.js";
 import { createAuthRateLimiter, clientIpKey } from "./auth-rate-limiter.js";
 import { handleAiChatAdmission } from "./ai-chat-admission.js";
+import { assistantRefundedFailureResponse } from "./assistant-timing.js";
 import { isX20RequestId, registerX20Attempt, startX20Action, finishX20Attempt } from "./x20-ledger.js";
 import { readAssistantUsage, startAssistantOperation, finishAssistantOperation } from "./assistant-quota.js";
 import { ASSISTANT_TOPUP_PACKS, readAssistantTopUpBalance, reserveAssistantTopUpCredit, finishAssistantTopUpCredit, grantAssistantTopUpPurchase, reconcileAssistantTopUpFinancialEvent, validateAssistantTopUpCheckoutPayment } from "./assistant-topup.js";
@@ -4340,6 +4341,7 @@ export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {
       let assistantOperationId = null;
       let assistantPhase = "session_lookup";
       let assistantProviderReason = null;
+      let assistantProviderIssues = null;
 
       try {
         const user =
@@ -4746,7 +4748,7 @@ QUALITY RULES:
                   const startedAt = Date.now();
                   let adapted = null;
                   try {
-                    const projection = buildWorkersAiProjection({ operation: "assistant", locale: body.language || "en", prompt: admittedMessage, workspaceContext: businessContext, appStudioProfile: isX10StudioProfile ? body.appStudioProfile : undefined });
+                    const projection = buildWorkersAiProjection({ operation: "assistant", locale: body.language || "en", prompt: admittedMessage, workspaceContext: businessContext, appStudioProfile: isX10StudioProfile ? body.appStudioProfile : undefined, history: admittedHistory, businessContext });
                     adapted = await invokeAssistantWorkersAiText(env, projection, { tier });
                     assistantPhase = "assistant_settlement";
                     if (dailyReservation && !assistantDailySettlementAttempted) {
@@ -4778,10 +4780,14 @@ QUALITY RULES:
                       assistantPhase = "provider_result_rejected";
                       assistantProviderReason = [
                         "provider-disabled", "invalid-projection", "provider-input-too-large",
-                        "missing-response", "timeout", "provider-failure",
+                        "missing-response", "ungrounded-response", "timeout", "provider-failure",
                       ].includes(adapted.reason) ? adapted.reason : "unknown";
+                      assistantProviderIssues = Array.isArray(adapted.issues) ? adapted.issues : null;
                       const unavailable = new Error("Workers AI unavailable");
                       unavailable.name = timedOut ? "HEGEVA_AI_TIMEOUT" : "HEGEVA_PROVIDER_UNAVAILABLE";
+                      unavailable.providerReason = assistantProviderReason;
+                      if (assistantProviderIssues?.length) unavailable.providerIssues = assistantProviderIssues;
+                      unavailable.creditsRefunded = settlement.quotaSettlementState === "refunded" || settlement.creditsRefunded === true;
                       throw unavailable;
                     }
                     return { response: adapted.response };
@@ -4935,7 +4941,13 @@ QUALITY RULES:
         logFailure("ai_chat_handler_failed", error, {
           phase: assistantPhase,
           ...(assistantProviderReason ? { providerReason: assistantProviderReason } : {}),
+          ...(assistantProviderIssues?.length ? { providerIssues: assistantProviderIssues } : {}),
         });
+
+        if (!isX20ActionForError) {
+          const timeoutResponse = assistantRefundedFailureResponse(error, assistantOperationId);
+          if (timeoutResponse) return timeoutResponse;
+        }
 
         return Response.json(
           {
