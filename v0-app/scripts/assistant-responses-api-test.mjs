@@ -257,6 +257,7 @@ test("Advanced answer gate keeps grounded time, headings, paragraphs, advice and
     "A teljes terv heti 2 órát igényel, ezért a két óra kereten belül marad.",
     "Készíts portfóliót a munkáidból, és mutasd meg az ügyfeleknek.",
     "A 2 személyes adatot ne oszd meg.",
+    "A keret pontosan 2 órát enged, ezért a terv belefér.",
     "Heti terv:\n\n1. Írd le a célod.\n2. Válassz csatornát.\n3. Vezesd a listát egy táblázatban.",
   ]
   for (const answer of allowed) {
@@ -270,6 +271,16 @@ test("Advanced answer gate keeps grounded time, headings, paragraphs, advice and
   assert.deepEqual(findAdvancedUngroundedIssues("Terv\n\n1. Készíts bejegyzést a Google My Business oldalon.", googleSource), [])
   assert.deepEqual(findAdvancedUngroundedIssues("Terv\n\n1. Posztolj a Facebook csoportban és Instagramon.", `${businessQuestion} A Facebook csoportban és az Instagramon hirdetek.`), [])
   assert.deepEqual(findAdvancedUngroundedIssues("Terv\n\n1. Vezesd a listát Excelben és Google Sheetsben.", `${businessQuestion} A listát Excelben és Google Sheetsben vezetem.`), [])
+})
+test("Advanced answer gate accepts the allowed limit and next-week wording for the 2026-12-27 question", () => {
+  const allowed = [
+    "Ügyfélszerzés a következő hétre, heti két óra kerettel\n\n1. Írd le, milyen munkákat végzel, és kiknek segítettél eddig, mert ez adja a fókuszt.\n\n2. A hét végén nézd át, kiknek küldted el az üzenetet.",
+    "Ügyfélszerzés a következő hétre, heti 2 óra kerettel\n\n1. Írd le, kik a valószínű ügyfeleid.\n\n2. Készíts rövid bemutatkozó üzenetet.",
+    "Heti terv a következő hétre\n\n1. A keret pontosan 2 órát enged, ezért a terv belefér.\n\n2. A hét végén nézd át a listát.",
+  ]
+  for (const answer of allowed) {
+    assert.deepEqual(findAdvancedUngroundedIssues(answer, businessQuestion), [], `false positive in: ${answer}`)
+  }
 })
 test("Advanced answer gate flags invented channels in the 2026-12-25 live answer", () => {
   const liveAnswer = "Ügyfélszerzés heti 2 órás keretben – Kertészeti vállalkozás\n\n1. Határozzuk meg a célcsoportot: 20–30 potenciális címzettet.\n\n2. Készíts anyagot: mutassa be a szolgáltatásokat, referenciákat (ha vannak) és egy 10 % kedvezményt.\n\n3. Osszuk szét a 2 órát: 30 perc a lista összeállítására, 45 perc a szórólap elkészítésére, 30 perc a közösségi média (Facebook helyi csoportok, Instagram) posztolásra, 15 perc a megkeresésre.\n\n5. Vezesd a táblázatot Excelben vagy Google Sheetsben, és posztolj a Google My Business bejegyzésben."
@@ -302,6 +313,19 @@ test("Advanced rejects an ungrounded answer instead of returning it as a success
   assert.equal(result.ok, false)
   assert.equal(result.reason, "ungrounded-response")
   assert.deepEqual(result.issues, ["ungrounded-amount"])
+})
+test("Advanced reports bounded trigger excerpts for a rejected answer so Worker logs show the cause", async () => {
+  const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Terv\n\n1. Keress 20–30 címzettet, és hirdess a Facebookon. Írj az info@example.com címre." }] }] }
+  const result = await invokeAssistantWorkersAiText(envFor(response), projection, { tier: advanced })
+  assert.equal(result.ok, false)
+  assert.equal(result.reason, "ungrounded-response")
+  assert.equal(result.issueExcerpts["ungrounded-range"], "20–30")
+  assert.equal(result.issueExcerpts["ungrounded-channel"], "Facebookon")
+  for (const excerpt of Object.values(result.issueExcerpts)) {
+    assert.equal(typeof excerpt, "string")
+    assert.ok(excerpt.length <= 80)
+    assert.equal(excerpt.includes("example.com"), false)
+  }
 })
 test("Advanced keeps authenticated workspace totals as account facts, not business assumptions", () => {
   const bounded = boundAssistantProviderPayload(advanced, { ...projection, workspaceContext: "customers=2; open_tasks=1" })

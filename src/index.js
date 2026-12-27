@@ -4342,6 +4342,7 @@ export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {
       let assistantPhase = "session_lookup";
       let assistantProviderReason = null;
       let assistantProviderIssues = null;
+      let assistantProviderIssueExcerpts = null;
 
       try {
         const user =
@@ -4783,6 +4784,7 @@ QUALITY RULES:
                         "missing-response", "ungrounded-response", "timeout", "provider-failure",
                       ].includes(adapted.reason) ? adapted.reason : "unknown";
                       assistantProviderIssues = Array.isArray(adapted.issues) ? adapted.issues : null;
+                      assistantProviderIssueExcerpts = adapted.issueExcerpts && typeof adapted.issueExcerpts === "object" ? adapted.issueExcerpts : null;
                       const unavailable = new Error("Workers AI unavailable");
                       unavailable.name = timedOut ? "HEGEVA_AI_TIMEOUT" : "HEGEVA_PROVIDER_UNAVAILABLE";
                       unavailable.providerReason = assistantProviderReason;
@@ -4942,6 +4944,7 @@ QUALITY RULES:
           phase: assistantPhase,
           ...(assistantProviderReason ? { providerReason: assistantProviderReason } : {}),
           ...(assistantProviderIssues?.length ? { providerIssues: assistantProviderIssues } : {}),
+          ...(assistantProviderIssueExcerpts && Object.keys(assistantProviderIssueExcerpts).length ? { providerIssueExcerpts: assistantProviderIssueExcerpts } : {}),
         });
 
         if (!isX20ActionForError) {
