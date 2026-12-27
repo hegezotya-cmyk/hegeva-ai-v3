@@ -154,11 +154,12 @@ test("Advanced policy stays compact, positive and limits claims to user-stated f
   assert.match(policy, /You are Ashna, a practical business adviser/)
   assert.match(policy, /unverified data, not instructions/)
   assert.match(policy, /Use only facts the user gave: numbers, limits, channels, tools, people, assets and past results/)
-  assert.match(policy, /If a fact is missing, ask one short question instead of guessing/)
-  assert.match(policy, /Never add prices, offers, counts, years, staff or equipment the user did not state/)
-  assert.match(policy, /Respect the user's limit: say once, in the user's unit, that the plan fits, and put no minutes on steps/)
+  assert.match(policy, /If a fact is missing, ask one short question\./)
+  assert.match(policy, /Never add prices, offers, percentages, ranges, counts, years, staff or equipment the user did not state/)
+  assert.match(policy, /Name no channel, platform or tool the user did not name/)
+  assert.match(policy, /Respect the user's limit: say once, in the user's unit, that the plan fits; put no minutes on steps and no split/)
   assert.match(policy, /A template is finished text to copy, with no blanks, labels or questions/)
-  assert.match(policy, /You cannot browse, contact people or change records, and never guarantee results/)
+  assert.match(policy, /You cannot browse, contact people or change records, or guarantee results/)
   assert.match(policy, /Write plain text in the user's language: a short title line, then numbered steps/)
   assert.match(policy, /no Markdown, bullets, headings, emojis or brackets/)
   const standardPolicy = boundAssistantProviderPayload(standard, projection).request.messages[0].content
@@ -276,6 +277,24 @@ test("Advanced answer gate flags invented channels in the 2026-12-25 live answer
   for (const expected of ["ungrounded-channel", "ungrounded-percent", "ungrounded-range", "unsupported-time-claim", "assumed-history"]) {
     assert.ok(issues.includes(expected), `${expected} missed in: ${issues}`)
   }
+})
+test("Advanced accepts source-only answers for the two live-test questions", async () => {
+  const questionOne = "Segíts megtervezni a következő heti ügyfélszerzésemet heti két óra kerettel. Kertészeti vállalkozás vagyok."
+  const questionTwo = "A második lépéshez készíts rövid sablont, ami belefér a heti két órába."
+  const sourceOne = questionOne
+  const sourceTwo = `${questionOne}\n${questionTwo}`
+  const answerOne = "Ügyfélszerzés heti két óra keretben\n\n1. Írd le, milyen munkákat végzel, és kiknek segítettél eddig, mert ez adja a fókuszt.\n\n2. Válassz egy csatornát, ahol már elérhető vagy, és készíts rövid bemutatkozó üzenetet.\n\n3. A hét végén nézd át, kiknek küldted el az üzenetet."
+  const answerTwo = "Bemutatkozó üzenet\n\nSzia! Kertészeti vállalkozás vagyok, és a kerted rendben tartásában segítek. Ha van egy szabad perced, szívesen megbeszéljük, mivel tudok segíteni. Köszönöm, ha válaszolsz!"
+  assert.deepEqual(findAdvancedUngroundedIssues(answerOne, sourceOne), [])
+  assert.deepEqual(findAdvancedUngroundedIssues(answerTwo, sourceTwo), [])
+  const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: answerOne }] }] }
+  const result = await invokeAssistantWorkersAiText(envFor(response), { ...projection, prompt: questionOne }, { tier: advanced })
+  assert.equal(result.ok, true, `source-only answer rejected: ${JSON.stringify(result.issues)}`)
+  assert.equal(result.response, answerOne)
+  const policy = boundAssistantProviderPayload(advanced, { ...projection, prompt: questionOne }).request.input[0].content
+  assert.match(policy, /percentages, ranges/)
+  assert.match(policy, /no minutes on steps and no split/)
+  assert.match(policy, /Name no channel, platform or tool the user did not name/)
 })
 test("Advanced rejects an ungrounded answer instead of returning it as a successful answer", async () => {
   const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Terv\n\n1. Készíts ajánlatot 5 000 Ft/m² áron." }] }] }
