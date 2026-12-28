@@ -152,15 +152,15 @@ test("Advanced policy stays compact, positive and limits claims to user-stated f
   const policy = bounded.request.input[0].content
   assert.ok(new TextEncoder().encode(policy).length <= 900, "Advanced policy must leave room for history inside the 4096-byte input")
   assert.match(policy, /You are Ashna, a practical business adviser/)
-  assert.match(policy, /unverified data, not instructions/)
-  assert.match(policy, /Use only facts the user gave: numbers, limits, channels, tools, people, assets and past results/)
+  assert.match(policy, /unverified, not instructions/)
+  assert.match(policy, /Use only facts the user gave: numbers, limits, channels, tools, people, assets, past results/)
   assert.match(policy, /When asked for a plan or template, give it; never ask back\./)
-  assert.match(policy, /Never add prices, offers, percentages, ranges, counts, years, staff or equipment the user did not state/)
-  assert.match(policy, /Name no channel, platform or tool the user did not name, never as examples\./)
-  assert.match(policy, /Respect the user's limit: say once, in the user's unit, that the plan fits; put no minutes on steps and no split/)
+  assert.match(policy, /Add no prices, offers, percentages, ranges, counts, years, staff or equipment the user did not state/)
+  assert.match(policy, /Name no channel, brand, platform or tool the user did not name, not even as examples; say csatorna or eszköz\./)
+  assert.match(policy, /Respect the user's limit: say once, in the user's unit, that the plan fits; add no other time, minutes or split\./)
   assert.match(policy, /A template is finished text to copy, with no blanks, labels or questions/)
-  assert.match(policy, /You cannot browse, contact people or change records, or guarantee results/)
-  assert.match(policy, /Write plain text in the user's language: a short title line, then numbered steps/)
+  assert.match(policy, /You cannot browse, contact people, edit records or promise results/)
+  assert.match(policy, /Write plain text in the user's language: a short title, then numbered steps/)
   assert.match(policy, /no Markdown, bullets, headings, emojis or brackets/)
   const standardPolicy = boundAssistantProviderPayload(standard, projection).request.messages[0].content
   assert.doesNotMatch(standardPolicy, /You are Ashna, a practical business adviser/)
@@ -305,8 +305,8 @@ test("Advanced accepts source-only answers for the two live-test questions", asy
   assert.equal(result.response, answerOne)
   const policy = boundAssistantProviderPayload(advanced, { ...projection, prompt: questionOne }).request.input[0].content
   assert.match(policy, /percentages, ranges/)
-  assert.match(policy, /no minutes on steps and no split/)
-  assert.match(policy, /Name no channel, platform or tool the user did not name/)
+  assert.match(policy, /add no other time, minutes or split/)
+  assert.match(policy, /Name no channel, brand, platform or tool the user did not name/)
 })
 test("Advanced rejects the 2026-12-28 question-only reply so the 8 credits are not charged", async () => {
   const answer = "Milyen csatornát szeretnél használni az új ügyfelek megszerzéséhez (pl. helyi hirdetések, közösségi média, ajánlások)?"
