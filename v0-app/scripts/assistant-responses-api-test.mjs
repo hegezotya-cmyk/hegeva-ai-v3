@@ -427,6 +427,14 @@ for (const failureKind of ["timeout", "incomplete", "ungrounded", "success"]) te
     assert.equal(released, true)
     assert.equal(db.prepare("SELECT aiMessages FROM assistant_ai_usage WHERE userId='route-timeout'").get().aiMessages, failureKind === "success" ? 8 : 0)
     assert.equal(db.prepare("SELECT quotaSettlementState FROM assistant_usage_settlements WHERE operationId=?").get(operationId).quotaSettlementState, failureKind === "success" ? "finalized" : "refunded")
+    const expectedStatus = failureKind === "success" ? "settled" : "released", expectedUnits = failureKind === "success" ? 271 : 0
+    assert.equal(db.prepare("SELECT status FROM assistant_daily_model_reservations WHERE operationId=?").get(operationId).status, expectedStatus)
+    assert.deepEqual({ ...db.prepare("SELECT reservedRequests, settledRequests, reservedNeurons, settledNeurons FROM assistant_daily_model_buckets").get() }, { reservedRequests: 0, settledRequests: expectedUnits ? 1 : 0, reservedNeurons: 0, settledNeurons: expectedUnits }, `refunded ${failureKind} call must not settle daily admission counters`)
+    assert.equal(db.prepare("SELECT status FROM assistant_cost_guard_reservations WHERE operationId=?").get(operationId).status, expectedStatus)
+    assert.deepEqual(db.prepare("SELECT budgetClass, reservedUnits, settledUnits FROM assistant_cost_guard_buckets ORDER BY budgetClass").all().map(row => ({ ...row })), [
+      { budgetClass: "emergency", reservedUnits: 0, settledUnits: expectedUnits },
+      { budgetClass: "included", reservedUnits: 0, settledUnits: expectedUnits },
+    ], `refunded ${failureKind} call must not settle cost-guard units`)
     assert.ok(providerInput.input.some(m => m.role === "user" && m.content === "Helyi kertész vagyok."), "HTTP route must forward admitted history")
     assert.ok(providerInput.input.some(m => m.role === "user" && m.content.includes("customers=2")), "HTTP route must forward authenticated workspace context")
     assert.equal(providerInput.input.some(m => m.content.includes("Hetente két órám van.")), false, "browser-supplied businessContext must not be forwarded as trusted context")

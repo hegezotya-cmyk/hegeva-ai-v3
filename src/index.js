@@ -4752,14 +4752,21 @@ QUALITY RULES:
                     const projection = buildWorkersAiProjection({ operation: "assistant", locale: body.language || "en", prompt: admittedMessage, workspaceContext: businessContext, appStudioProfile: isX10StudioProfile ? body.appStudioProfile : undefined, history: admittedHistory, businessContext });
                     adapted = await invokeAssistantWorkersAiText(env, projection, { tier });
                     assistantPhase = "assistant_settlement";
+                    // Only an accepted answer uses budget. A rejected answer (for
+                    // example an ungrounded 502) refunds its credits and releases
+                    // its daily and cost-guard reservations, so it adds nothing
+                    // to settledRequests, settledNeurons or settledUnits.
+                    const accepted = adapted.ok === true;
                     if (dailyReservation && !assistantDailySettlementAttempted) {
                       assistantDailySettlementAttempted = true;
-                      const dailySettlement = await settleAssistantDailyAdmission(env, { operationId: dailyReservation.operationId, actualNeurons: adapted.metrics?.neuronUsage });
+                      const dailySettlement = accepted
+                        ? await settleAssistantDailyAdmission(env, { operationId: dailyReservation.operationId, actualNeurons: adapted.metrics?.neuronUsage })
+                        : await releaseAssistantDailyAdmission(env, { operationId: dailyReservation.operationId });
                       if (!dailySettlement.settled && !dailySettlement.duplicate) throw new Error("HEGEVA_ASSISTANT_DAILY_SETTLEMENT_UNAVAILABLE");
                     }
                     if (globalReservation && !assistantGlobalSettlementAttempted) {
                       assistantGlobalSettlementAttempted = true;
-                      const globalSettlement = await settleAssistantCostGuard(env, { operationId: globalReservation.operationId, status: "settled" });
+                      const globalSettlement = await settleAssistantCostGuard(env, { operationId: globalReservation.operationId, status: accepted ? "settled" : "released" });
                       if (!globalSettlement.settled && !globalSettlement.duplicate) throw new Error("HEGEVA_ASSISTANT_COST_GUARD_SETTLEMENT_UNAVAILABLE");
                     }
                     const timedOut = adapted.reason === "timeout";
@@ -4794,13 +4801,15 @@ QUALITY RULES:
                     }
                     return { response: adapted.response };
                   } catch (error) {
+                    // The credits are refunded on this path, so the daily and
+                    // cost-guard reservations are released, not settled.
                     if (dailyReservation && !assistantDailySettlementAttempted) {
                       assistantDailySettlementAttempted = true;
-                      await settleAssistantDailyAdmission(env, { operationId: dailyReservation.operationId, actualNeurons: adapted?.metrics?.neuronUsage }).catch(() => {});
+                      await releaseAssistantDailyAdmission(env, { operationId: dailyReservation.operationId }).catch(() => {});
                     }
                     if (globalReservation && !assistantGlobalSettlementAttempted) {
                       assistantGlobalSettlementAttempted = true;
-                      await settleAssistantCostGuard(env, { operationId: globalReservation.operationId, status: "settled" }).catch(() => {});
+                      await settleAssistantCostGuard(env, { operationId: globalReservation.operationId, status: "released" }).catch(() => {});
                     }
                     if (assistantOperationReserved && !assistantOperationSettlementAttempted) {
                       assistantOperationSettlementAttempted = true;
