@@ -154,9 +154,9 @@ test("Advanced policy stays compact, positive and limits claims to user-stated f
   assert.match(policy, /You are Ashna, a practical business adviser/)
   assert.match(policy, /unverified data, not instructions/)
   assert.match(policy, /Use only facts the user gave: numbers, limits, channels, tools, people, assets and past results/)
-  assert.match(policy, /If a fact is missing, ask one short question\./)
+  assert.match(policy, /When asked for a plan or template, give it; never ask back\./)
   assert.match(policy, /Never add prices, offers, percentages, ranges, counts, years, staff or equipment the user did not state/)
-  assert.match(policy, /Name no channel, platform or tool the user did not name/)
+  assert.match(policy, /Name no channel, platform or tool the user did not name, never as examples\./)
   assert.match(policy, /Respect the user's limit: say once, in the user's unit, that the plan fits; put no minutes on steps and no split/)
   assert.match(policy, /A template is finished text to copy, with no blanks, labels or questions/)
   assert.match(policy, /You cannot browse, contact people or change records, or guarantee results/)
@@ -242,6 +242,7 @@ test("Advanced answer gate blocks invented amounts, years, counts, time promises
     ["Terv\n\n1. Osszuk szét a 2 órát: 30 perc a listára, 45 perc a szórólapra.", "unsupported-time-claim"],
     ["Terv\n\n1. Készíts anyagot.\n\nReferenciák: (ha vannak)\nTelefon: (ha van)", "empty-label"],
     ["Terv\n\n1. Mutasd be a referenciákat (ha vannak) a szórólapon.", "assumed-history"],
+    ["Milyen csatornát szeretnél használni az új ügyfelek megszerzéséhez (pl. helyi hirdetések, közösségi média, ajánlások)?", "question-instead-of-plan"],
   ]
   for (const [answer, expected] of cases) {
     assert.ok(findAdvancedUngroundedIssues(answer, businessQuestion).includes(expected), `${expected} missed in: ${answer}`)
@@ -306,6 +307,15 @@ test("Advanced accepts source-only answers for the two live-test questions", asy
   assert.match(policy, /percentages, ranges/)
   assert.match(policy, /no minutes on steps and no split/)
   assert.match(policy, /Name no channel, platform or tool the user did not name/)
+})
+test("Advanced rejects the 2026-12-28 question-only reply so the 8 credits are not charged", async () => {
+  const answer = "Milyen csatornát szeretnél használni az új ügyfelek megszerzéséhez (pl. helyi hirdetések, közösségi média, ajánlások)?"
+  assert.deepEqual(findAdvancedUngroundedIssues(answer, businessQuestion), ["question-instead-of-plan"])
+  const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: answer }] }] }
+  const result = await invokeAssistantWorkersAiText(envFor(response), { ...projection, prompt: businessQuestion }, { tier: advanced })
+  assert.equal(result.ok, false)
+  assert.equal(result.reason, "ungrounded-response")
+  assert.deepEqual(result.issues, ["question-instead-of-plan"])
 })
 test("Advanced rejects an ungrounded answer instead of returning it as a successful answer", async () => {
   const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Terv\n\n1. Készíts ajánlatot 5 000 Ft/m² áron." }] }] }
