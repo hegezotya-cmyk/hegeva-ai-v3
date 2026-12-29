@@ -391,12 +391,17 @@ test("Advanced renders steps without a number the model wrote, keeps an unasked 
   assert.doesNotMatch(result.response, /(?:^|\n)\d+\.\s+\d+\./)
 })
 
-test("Advanced still blocks an invented channel inside a structured step", async () => {
-  const answerObject = { title: "Terv", steps: ["Posztolj a Facebook csoportban."], template: "" }
-  const result = await invokeAssistantWorkersAiText(envFor(structuredResponse(answerObject)), { ...projection, prompt: businessQuestion }, { tier: advanced })
-  assert.equal(result.ok, false)
-  assert.equal(result.reason, "ungrounded-response")
-  assert.deepEqual(result.issues, ["ungrounded-channel"])
+test("Advanced delivers a structured step with an invented channel or percentage and reports the note as advisory", async () => {
+  for (const [step, advisory] of [
+    ["Posztolj a Facebook csoportban.", "ungrounded-channel"],
+    ["Adj 10 % kedvezményt az első megrendelésre.", "ungrounded-percent"],
+  ]) {
+    const answerObject = { title: "Terv", steps: [step], template: "" }
+    const result = await invokeAssistantWorkersAiText(envFor(structuredResponse(answerObject)), { ...projection, prompt: businessQuestion }, { tier: advanced })
+    assert.equal(result.ok, true, `${advisory} blocked the answer: ${JSON.stringify(result.issues)}`)
+    assert.equal(result.response, `Terv\n\n1. ${step}`)
+    assert.deepEqual(result.advisoryIssues, [advisory])
+  }
 })
 test("Advanced rejects a structured object that does not match the answer schema", async () => {
   for (const broken of [
@@ -409,6 +414,18 @@ test("Advanced rejects a structured object that does not match the answer schema
     assert.equal(result.reason, "missing-response")
   }
 })
+test("Advanced delivers an invented percent or channel in a plain-text answer with an advisory note", async () => {
+  for (const [text, advisory] of [
+    ["Terv\n\n1. Posztolj a Facebook csoportban.", "ungrounded-channel"],
+    ["Terv\n\n1. Adj 10 % kedvezményt az első megrendelésre.", "ungrounded-percent"],
+  ]) {
+    const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text }] }] }
+    const result = await invokeAssistantWorkersAiText(envFor(response), { ...projection, prompt: businessQuestion }, { tier: advanced })
+    assert.equal(result.ok, true, `${advisory} blocked the answer: ${JSON.stringify(result.issues)}`)
+    assert.equal(result.response, text)
+    assert.deepEqual(result.advisoryIssues, [advisory])
+  }
+})
 test("Advanced rejects an ungrounded answer instead of returning it as a successful answer", async () => {
   const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Terv\n\n1. Készíts ajánlatot 5 000 Ft/m² áron." }] }] }
   const result = await invokeAssistantWorkersAiText(envFor(response), projection, { tier: advanced })
@@ -417,11 +434,12 @@ test("Advanced rejects an ungrounded answer instead of returning it as a success
   assert.deepEqual(result.issues, ["ungrounded-amount"])
 })
 test("Advanced reports bounded trigger excerpts for a rejected answer so Worker logs show the cause", async () => {
-  const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Terv\n\n1. Keress 20–30 címzettet, és hirdess a Facebookon. Írj az info@example.com címre." }] }] }
+  const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Terv\n\n1. Kérj ajánlást az eddigi ügyfeleidtől, és hirdess a Facebookon. Írj az info@example.com címre." }] }] }
   const result = await invokeAssistantWorkersAiText(envFor(response), projection, { tier: advanced })
   assert.equal(result.ok, false)
   assert.equal(result.reason, "ungrounded-response")
-  assert.equal(result.issueExcerpts["ungrounded-channel"], "Facebookon")
+  assert.equal(result.issueExcerpts["assumed-history"], "eddigi ügyfeleidtől")
+  assert.equal(result.issueExcerpts["ungrounded-channel"], undefined, "an advisory note is not a rejection cause")
   assert.equal(result.issueExcerpts["ungrounded-range"], undefined, "an advisory note is not a rejection cause")
   for (const excerpt of Object.values(result.issueExcerpts)) {
     assert.equal(typeof excerpt, "string")
@@ -434,6 +452,8 @@ test("Advanced delivers a plan with a step time box, a suggested range or a numb
     ["Terv\n\n1. Készíts listát.\n\n2. Szánj rá 30 percet.", "unsupported-time-claim"],
     ["Terv\n\n1. Szűrj le 20–30 címzettet.", "ungrounded-range"],
     ["Terv\n\n1. Készíts listát.\n\nÁrak:\n2. Tervezés", "mixed-numbering"],
+    ["Terv\n\n1. Hirdess a Facebookon.", "ungrounded-channel"],
+    ["Terv\n\n1. Adj 10 % kedvezményt az első megrendelésre.", "ungrounded-percent"],
   ]) {
     const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text }] }] }
     const result = await invokeAssistantWorkersAiText(envFor(response), { ...projection, prompt: businessQuestion }, { tier: advanced })
@@ -443,13 +463,13 @@ test("Advanced delivers a plan with a step time box, a suggested range or a numb
   }
 })
 test("Advanced still blocks an invented fact next to an advisory note", async () => {
-  const text = "Terv\n\n1. Szánj rá 30 percet, és posztolj a Facebookon."
+  const text = "Terv\n\n1. Szánj rá 30 percet, és kérj 5 ügyféllel visszajelzést."
   const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text }] }] }
   const result = await invokeAssistantWorkersAiText(envFor(response), { ...projection, prompt: businessQuestion }, { tier: advanced })
   assert.equal(result.ok, false)
   assert.equal(result.reason, "ungrounded-response")
-  assert.deepEqual(result.issues, ["ungrounded-channel"])
-  assert.deepEqual(Object.keys(result.issueExcerpts), ["ungrounded-channel"])
+  assert.deepEqual(result.issues, ["ungrounded-count"])
+  assert.deepEqual(Object.keys(result.issueExcerpts), ["ungrounded-count"])
 })
 test("Advanced keeps authenticated workspace totals as account facts, not business assumptions", () => {
   const bounded = boundAssistantProviderPayload(advanced, { ...projection, workspaceContext: "customers=2; open_tasks=1" })

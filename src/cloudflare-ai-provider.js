@@ -550,7 +550,8 @@ export function normalizeAdvancedAssistantResponse(value) {
 // unsourced counts, exact time promises, empty labels and mixed numbering.
 // It never edits the answer and it never calls the model again. Invented
 // facts and missing deliverables block the answer; plan wording such as a
-// step time box, a suggested range or step numbering is advisory.
+// step time box, a suggested range, step numbering, a named channel or a
+// percentage is advisory so the user still gets a delivered answer.
 const ADVANCED_NUMBER_WORDS = Object.freeze({
   egy: "1", one: "1", kettő: "2", két: "2", two: "2", három: "3", three: "3",
   négy: "4", four: "4", öt: "5", five: "5", hat: "6", six: "6", hét: "7", seven: "7",
@@ -722,14 +723,14 @@ export function findAdvancedUngroundedIssues(value, source = "") {
   return findAdvancedUngroundedIssueDetails(value, source).issues
 }
 // Only an invented fact or a missing deliverable blocks the answer. A prompt
-// cannot reliably remove plan wording such as "30 perc a listára" or a
-// suggested "20–30 címzett", and a 502 leaves the user with nothing.
+// cannot reliably remove plan wording such as "30 perc a listára", a suggested
+// "20–30 címzett", a named channel or a percentage, and a 502 leaves the user
+// with nothing. Those notes are advisory: the answer is delivered and the
+// Worker logs the note.
 const ADVANCED_BLOCKING_ISSUES = new Set([
   "ungrounded-amount",
-  "ungrounded-percent",
   "ungrounded-year",
   "ungrounded-count",
-  "ungrounded-channel",
   "assumed-history",
   "empty-label",
   "question-instead-of-plan",
