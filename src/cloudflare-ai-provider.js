@@ -45,6 +45,25 @@ const ADVANCED_BUSINESS_GUIDANCE = [
   "You cannot browse, contact people, edit records or promise results.",
   "Write plain text in the user's language: a short title, then numbered steps, one paragraph each, no Markdown, bullets, headings, emojis or brackets.",
 ].join(" ")
+// Structured output shape for Advanced answers. The model fills a fixed
+// title/steps/template envelope, so the Worker renders the numbered steps
+// itself instead of trusting free-form Markdown from the model.
+export const ADVANCED_ANSWER_SCHEMA = Object.freeze({
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    title: { type: "string", description: "Short plain-text title in the user's language." },
+    steps: { type: "array", maxItems: 8, items: { type: "string", description: "One complete step paragraph, without its number." } },
+    template: { type: "string", description: "Finished copy-ready text when the user asks for a template or message; empty string otherwise." },
+  },
+  required: ["title", "steps", "template"],
+})
+const ADVANCED_ANSWER_FORMAT = Object.freeze({
+  type: "json_schema",
+  name: "hegeva_assistant_answer",
+  strict: true,
+  schema: ADVANCED_ANSWER_SCHEMA,
+})
 const ASSISTANT_INTERRUPTION_MESSAGES = Object.freeze({
   en: "The answer was interrupted. Please ask again more briefly.",
   hu: "A válasz generálása félbeszakadt. Kérlek, kérdezd újra rövidebben.",
@@ -154,7 +173,7 @@ export function boundAssistantProviderPayload(tier, projection) {
   ]
   if (!messages[1].content) return { ok: false, reason: "invalid-projection" }
   const makePayload = () => tier.id === "advanced"
-    ? { input: messages, max_output_tokens: tier.maxOutputTokens, reasoning: { effort: "low" }, temperature: 1, top_p: 1, stream: false }
+    ? { input: messages, max_output_tokens: tier.maxOutputTokens, reasoning: { effort: "low" }, temperature: 1, top_p: 1, stream: false, text: { format: ADVANCED_ANSWER_FORMAT } }
     : { messages, max_tokens: tier.maxOutputTokens, temperature: 0.2, stream: false }
   const serializedInput = () => JSON.stringify(tier.id === "advanced" ? makePayload() : { messages, max_tokens: tier.maxOutputTokens })
   let inputTokens = encoder.encode(serializedInput()).byteLength
@@ -443,7 +462,12 @@ export async function invokeAssistantWorkersAiText(env, projection, { tier, sign
     const metrics = { ...providerUsage, durationMs: Math.max(0, Date.now() - startedAt), reservation: bounded.reservation }
     if (tier.id === "advanced") {
       const text = completedResponsesText(response)
-      const normalized = text ? normalizeAdvancedAssistantResponse(text) : ""
+      let normalized = ""
+      if (text) {
+        const structured = parseAdvancedStructuredAnswer(text)
+        if (structured === undefined) normalized = normalizeAdvancedAssistantResponse(text)
+        else if (structured) normalized = normalizeAdvancedAssistantResponse(renderAdvancedStructuredAnswer(text))
+      }
       if (!normalized) return { ok: false, reason: "missing-response", metrics }
       const groundingSource = [
         projection.prompt,
@@ -712,6 +736,34 @@ const ADVANCED_BLOCKING_ISSUES = new Set([
 ])
 export function isAdvancedBlockingIssue(code) {
   return ADVANCED_BLOCKING_ISSUES.has(code)
+}
+// Returns undefined for plain text (the model ignored the format), null for a
+// JSON object that does not match the schema, and the object otherwise.
+function parseAdvancedStructuredAnswer(value) {
+  if (typeof value !== "string") return undefined
+  const trimmed = value.trim()
+  const fenced = trimmed.match(/```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```/iu)
+  const candidate = (fenced ? fenced[1] : trimmed).trim()
+  if (!candidate.startsWith("{")) return undefined
+  let parsed
+  try { parsed = JSON.parse(candidate) } catch { return null }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
+  const keys = Object.keys(parsed)
+  if (keys.length !== 3 || keys.some(key => !["title", "steps", "template"].includes(key))) return null
+  if (typeof parsed.title !== "string" || typeof parsed.template !== "string") return null
+  if (!Array.isArray(parsed.steps) || parsed.steps.length > ADVANCED_ANSWER_SCHEMA.properties.steps.maxItems || parsed.steps.some(step => typeof step !== "string")) return null
+  return parsed
+}
+export function renderAdvancedStructuredAnswer(value) {
+  const parsed = parseAdvancedStructuredAnswer(value)
+  if (!parsed) return ""
+  const blocks = []
+  const title = parsed.title.trim()
+  if (title) blocks.push(title)
+  parsed.steps.map(step => step.trim()).filter(Boolean).forEach((step, index) => blocks.push(`${index + 1}. ${step}`))
+  const template = parsed.template.trim()
+  if (template) blocks.push(template)
+  return blocks.join("\n\n")
 }
 function completedResponsesText(response) {
   if (response?.status !== "completed" || response.error || response.incomplete_details || !Array.isArray(response.output)) return null

@@ -42,6 +42,12 @@ test("Advanced sends Responses input with bounded output and Hungarian system po
   assert.equal(observed.input.input[0].role, "developer", "GPT-OSS application instructions belong in the Harmony developer role")
   assert.equal(observed.input.temperature, 1, "Advanced must use GPT-OSS publisher-recommended sampling, independently of Standard")
   assert.equal(observed.input.top_p, 1)
+  assert.equal(observed.input.text.format.type, "json_schema")
+  assert.equal(observed.input.text.format.name, "hegeva_assistant_answer")
+  assert.equal(observed.input.text.format.strict, true)
+  assert.equal(observed.input.text.format.schema.additionalProperties, false)
+  assert.deepEqual(observed.input.text.format.schema.required, ["title", "steps", "template"])
+  assert.deepEqual(observed.input.text.format.schema.properties.steps.items.type, "string")
   assert.match(observed.input.input[0].content, /Respond in Hungarian\./)
   assert.equal(observed.input.input[1].content, projection.prompt)
   assert.equal("messages" in observed.input, false)
@@ -318,6 +324,51 @@ test("Advanced rejects the 2026-12-28 question-only reply so the 8 credits are n
   assert.equal(result.ok, false)
   assert.equal(result.reason, "ungrounded-response")
   assert.deepEqual(result.issues, ["question-instead-of-plan"])
+})
+const structuredResponse = (object, { fence = false } = {}) => {
+  const text = JSON.stringify(object)
+  return { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: fence ? `\`\`\`json\n${text}\n\`\`\`` : text }] }] }
+}
+test("Advanced renders structured JSON output into a plain-text numbered plan", async () => {
+  const answerObject = {
+    title: "Ügyfélszerzés heti két óra keretben",
+    steps: [
+      "Írd le, milyen munkákat végzel, és kiknek segítettél eddig, mert ez adja a fókuszt.",
+      "Válassz egy csatornát, és készíts rövid bemutatkozó üzenetet.",
+    ],
+    template: "",
+  }
+  const result = await invokeAssistantWorkersAiText(envFor(structuredResponse(answerObject, { fence: true })), { ...projection, prompt: businessQuestion }, { tier: advanced })
+  assert.equal(result.ok, true, JSON.stringify(result.issues))
+  assert.equal(result.response, "Ügyfélszerzés heti két óra keretben\n\n1. Írd le, milyen munkákat végzel, és kiknek segítettél eddig, mert ez adja a fókuszt.\n\n2. Válassz egy csatornát, és készíts rövid bemutatkozó üzenetet.")
+})
+test("Advanced renders a requested template from the structured field", async () => {
+  const answerObject = {
+    title: "Bemutatkozó üzenet",
+    steps: [],
+    template: "Szia! Kertészeti vállalkozás vagyok, és a kerted rendben tartásában segítek. Ha van egy szabad perced, szívesen megbeszéljük, mivel tudok segíteni. Köszönöm, ha válaszolsz!",
+  }
+  const result = await invokeAssistantWorkersAiText(envFor(structuredResponse(answerObject)), { ...projection, prompt: "A második lépéshez készíts rövid sablont, ami belefér a heti két órába.", history: [{ role: "user", content: businessQuestion }] }, { tier: advanced })
+  assert.equal(result.ok, true, JSON.stringify(result.issues))
+  assert.equal(result.response, `Bemutatkozó üzenet\n\n${answerObject.template}`)
+})
+test("Advanced still blocks an invented channel inside a structured step", async () => {
+  const answerObject = { title: "Terv", steps: ["Posztolj a Facebook csoportban."], template: "" }
+  const result = await invokeAssistantWorkersAiText(envFor(structuredResponse(answerObject)), { ...projection, prompt: businessQuestion }, { tier: advanced })
+  assert.equal(result.ok, false)
+  assert.equal(result.reason, "ungrounded-response")
+  assert.deepEqual(result.issues, ["ungrounded-channel"])
+})
+test("Advanced rejects a structured object that does not match the answer schema", async () => {
+  for (const broken of [
+    { title: "Terv", steps: "not-an-array", template: "" },
+    { title: "Terv", steps: ["Egy lépés."] },
+    { title: "Terv", steps: ["Egy lépés."], template: "", extra: true },
+  ]) {
+    const result = await invokeAssistantWorkersAiText(envFor(structuredResponse(broken)), { ...projection, prompt: businessQuestion }, { tier: advanced })
+    assert.equal(result.ok, false)
+    assert.equal(result.reason, "missing-response")
+  }
 })
 test("Advanced rejects an ungrounded answer instead of returning it as a successful answer", async () => {
   const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Terv\n\n1. Készíts ajánlatot 5 000 Ft/m² áron." }] }] }
