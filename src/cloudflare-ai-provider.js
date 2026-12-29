@@ -760,7 +760,7 @@ export function renderAdvancedStructuredAnswer(value) {
   const blocks = []
   const title = parsed.title.trim()
   if (title) blocks.push(title)
-  parsed.steps.map(step => step.trim()).filter(Boolean).forEach((step, index) => blocks.push(`${index + 1}. ${step}`))
+  parsed.steps.map(step => step.trim().replace(/^\d+[.)]\s+/u, "")).filter(Boolean).forEach((step, index) => blocks.push(`${index + 1}. ${step}`))
   const template = parsed.template.trim()
   if (template) blocks.push(template)
   return blocks.join("\n\n")

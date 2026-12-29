@@ -342,6 +342,16 @@ test("Advanced renders structured JSON output into a plain-text numbered plan", 
   assert.equal(result.ok, true, JSON.stringify(result.issues))
   assert.equal(result.response, "Ügyfélszerzés heti két óra keretben\n\n1. Írd le, milyen munkákat végzel, és kiknek segítettél eddig, mert ez adja a fókuszt.\n\n2. Válassz egy csatornát, és készíts rövid bemutatkozó üzenetet.")
 })
+test("Advanced replaces a number the model wrote inside a structured step", async () => {
+  const answerObject = {
+    title: "Heti terv",
+    steps: ["1. Írd le a célcsoportodat.", "2) Válassz egy csatornát."],
+    template: "",
+  }
+  const result = await invokeAssistantWorkersAiText(envFor(structuredResponse(answerObject)), { ...projection, prompt: businessQuestion }, { tier: advanced })
+  assert.equal(result.ok, true, JSON.stringify(result.issues))
+  assert.equal(result.response, "Heti terv\n\n1. Írd le a célcsoportodat.\n\n2. Válassz egy csatornát.")
+})
 test("Advanced renders a requested template from the structured field", async () => {
   const answerObject = {
     title: "Bemutatkozó üzenet",
