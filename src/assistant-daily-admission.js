@@ -43,13 +43,15 @@ export async function settleAssistantDailyAdmission(env, { operationId, actualNe
   if (!existing) return { settled: false, reason: "daily_admission_missing" }
   const settledNeurons = positiveInteger(actualNeurons) || Number(existing.reservedNeurons)
   const result = await env.DB.prepare("UPDATE assistant_daily_model_reservations SET status='settled',settledNeurons=?1,updatedAt=?2 WHERE operationId=?3 AND status='reserved'").bind(settledNeurons, iso(now), operationId).run()
-  const settled = Number(result?.meta?.changes || 0) === 1
+  // D1 counts the bucket trigger change too, so an applied update reports 2.
+  const settled = Number(result?.meta?.changes || 0) > 0
   return { settled, duplicate: !settled, settledNeurons }
 }
 
 export async function releaseAssistantDailyAdmission(env, { operationId, now = new Date() }) {
   if (!UUID_V4.test(String(operationId || ""))) return { settled: false, reason: "invalid_daily_admission" }
   const result = await env.DB.prepare("UPDATE assistant_daily_model_reservations SET status='released',updatedAt=?1 WHERE operationId=?2 AND status='reserved'").bind(iso(now), operationId).run()
-  const settled = Number(result?.meta?.changes || 0) === 1
+  // D1 counts the bucket trigger change too, so an applied update reports 2.
+  const settled = Number(result?.meta?.changes || 0) > 0
   return { settled, duplicate: !settled }
 }

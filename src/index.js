@@ -9,6 +9,7 @@ import {
 import { reserveAIUsage } from "./ai-quota-reservation.js";
 import { createAuthRateLimiter, clientIpKey } from "./auth-rate-limiter.js";
 import { handleAiChatAdmission } from "./ai-chat-admission.js";
+import { assistantRefundedFailureResponse } from "./assistant-timing.js";
 import { isX20RequestId, registerX20Attempt, startX20Action, finishX20Attempt } from "./x20-ledger.js";
 import { readAssistantUsage, startAssistantOperation, finishAssistantOperation } from "./assistant-quota.js";
 import { ASSISTANT_TOPUP_PACKS, readAssistantTopUpBalance, reserveAssistantTopUpCredit, finishAssistantTopUpCredit, grantAssistantTopUpPurchase, reconcileAssistantTopUpFinancialEvent, validateAssistantTopUpCheckoutPayment } from "./assistant-topup.js";
@@ -4340,6 +4341,9 @@ export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {
       let assistantOperationId = null;
       let assistantPhase = "session_lookup";
       let assistantProviderReason = null;
+      let assistantProviderIssues = null;
+      let assistantProviderIssueExcerpts = null;
+      let assistantProviderAdvisoryIssues = null;
 
       try {
         const user =
@@ -4746,17 +4750,24 @@ QUALITY RULES:
                   const startedAt = Date.now();
                   let adapted = null;
                   try {
-                    const projection = buildWorkersAiProjection({ operation: "assistant", locale: body.language || "en", prompt: admittedMessage, workspaceContext: businessContext, appStudioProfile: isX10StudioProfile ? body.appStudioProfile : undefined });
+                    const projection = buildWorkersAiProjection({ operation: "assistant", locale: body.language || "en", prompt: admittedMessage, workspaceContext: businessContext, appStudioProfile: isX10StudioProfile ? body.appStudioProfile : undefined, history: admittedHistory, businessContext });
                     adapted = await invokeAssistantWorkersAiText(env, projection, { tier });
                     assistantPhase = "assistant_settlement";
+                    // Only an accepted answer uses budget. A rejected answer (for
+                    // example an ungrounded 502) refunds its credits and releases
+                    // its daily and cost-guard reservations, so it adds nothing
+                    // to settledRequests, settledNeurons or settledUnits.
+                    const accepted = adapted.ok === true;
                     if (dailyReservation && !assistantDailySettlementAttempted) {
                       assistantDailySettlementAttempted = true;
-                      const dailySettlement = await settleAssistantDailyAdmission(env, { operationId: dailyReservation.operationId, actualNeurons: adapted.metrics?.neuronUsage });
+                      const dailySettlement = accepted
+                        ? await settleAssistantDailyAdmission(env, { operationId: dailyReservation.operationId, actualNeurons: adapted.metrics?.neuronUsage })
+                        : await releaseAssistantDailyAdmission(env, { operationId: dailyReservation.operationId });
                       if (!dailySettlement.settled && !dailySettlement.duplicate) throw new Error("HEGEVA_ASSISTANT_DAILY_SETTLEMENT_UNAVAILABLE");
                     }
                     if (globalReservation && !assistantGlobalSettlementAttempted) {
                       assistantGlobalSettlementAttempted = true;
-                      const globalSettlement = await settleAssistantCostGuard(env, { operationId: globalReservation.operationId, status: "settled" });
+                      const globalSettlement = await settleAssistantCostGuard(env, { operationId: globalReservation.operationId, status: accepted ? "settled" : "released" });
                       if (!globalSettlement.settled && !globalSettlement.duplicate) throw new Error("HEGEVA_ASSISTANT_COST_GUARD_SETTLEMENT_UNAVAILABLE");
                     }
                     const timedOut = adapted.reason === "timeout";
@@ -4778,21 +4789,35 @@ QUALITY RULES:
                       assistantPhase = "provider_result_rejected";
                       assistantProviderReason = [
                         "provider-disabled", "invalid-projection", "provider-input-too-large",
-                        "missing-response", "timeout", "provider-failure",
+                        "missing-response", "ungrounded-response", "timeout", "provider-failure",
                       ].includes(adapted.reason) ? adapted.reason : "unknown";
+                      assistantProviderIssues = Array.isArray(adapted.issues) ? adapted.issues : null;
+                      assistantProviderIssueExcerpts = adapted.issueExcerpts && typeof adapted.issueExcerpts === "object" ? adapted.issueExcerpts : null;
                       const unavailable = new Error("Workers AI unavailable");
                       unavailable.name = timedOut ? "HEGEVA_AI_TIMEOUT" : "HEGEVA_PROVIDER_UNAVAILABLE";
+                      unavailable.providerReason = assistantProviderReason;
+                      if (assistantProviderIssues?.length) unavailable.providerIssues = assistantProviderIssues;
+                      unavailable.creditsRefunded = settlement.quotaSettlementState === "refunded" || settlement.creditsRefunded === true;
                       throw unavailable;
+                    }
+                    // Advisory notes (a step time box, a suggested range, a
+                    // numbering slip) do not block the answer. Log them so the
+                    // prompt can be tuned without a live 502.
+                    if (Array.isArray(adapted.advisoryIssues) && adapted.advisoryIssues.length) {
+                      assistantProviderAdvisoryIssues = adapted.advisoryIssues;
+                      emitMonitor("assistant_provider", "advisory_issues", { issues: adapted.advisoryIssues });
                     }
                     return { response: adapted.response };
                   } catch (error) {
+                    // The credits are refunded on this path, so the daily and
+                    // cost-guard reservations are released, not settled.
                     if (dailyReservation && !assistantDailySettlementAttempted) {
                       assistantDailySettlementAttempted = true;
-                      await settleAssistantDailyAdmission(env, { operationId: dailyReservation.operationId, actualNeurons: adapted?.metrics?.neuronUsage }).catch(() => {});
+                      await releaseAssistantDailyAdmission(env, { operationId: dailyReservation.operationId }).catch(() => {});
                     }
                     if (globalReservation && !assistantGlobalSettlementAttempted) {
                       assistantGlobalSettlementAttempted = true;
-                      await settleAssistantCostGuard(env, { operationId: globalReservation.operationId, status: "settled" }).catch(() => {});
+                      await settleAssistantCostGuard(env, { operationId: globalReservation.operationId, status: "released" }).catch(() => {});
                     }
                     if (assistantOperationReserved && !assistantOperationSettlementAttempted) {
                       assistantOperationSettlementAttempted = true;
@@ -4935,7 +4960,15 @@ QUALITY RULES:
         logFailure("ai_chat_handler_failed", error, {
           phase: assistantPhase,
           ...(assistantProviderReason ? { providerReason: assistantProviderReason } : {}),
+          ...(assistantProviderIssues?.length ? { providerIssues: assistantProviderIssues } : {}),
+          ...(assistantProviderIssueExcerpts && Object.keys(assistantProviderIssueExcerpts).length ? { providerIssueExcerpts: assistantProviderIssueExcerpts } : {}),
+          ...(assistantProviderAdvisoryIssues?.length ? { providerAdvisoryIssues: assistantProviderAdvisoryIssues } : {}),
         });
+
+        if (!isX20ActionForError) {
+          const timeoutResponse = assistantRefundedFailureResponse(error, assistantOperationId);
+          if (timeoutResponse) return timeoutResponse;
+        }
 
         return Response.json(
           {
