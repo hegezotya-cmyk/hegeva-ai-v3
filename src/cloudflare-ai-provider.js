@@ -40,8 +40,8 @@ const ADVANCED_BUSINESS_GUIDANCE = [
   "When asked for a plan or template, give it; never ask back.",
   "Add no prices, offers, percentages, ranges, counts, years, staff or equipment the user did not state.",
   "Name no channel, brand, platform or tool the user did not name, not even as examples; say csatorna or eszköz.",
-  "Respect the user's limit: say once, in the user's unit, that the plan fits; add no other time, minutes or split.",
-  "A template is finished text to copy, with no blanks, labels or questions.",
+  "State the user's limit once, in the user's unit, and say the plan fits. No perc, minutes, hours or split in steps.",
+  "A template is finished text to copy, no blanks, labels or questions.",
   "You cannot browse, contact people, edit records or promise results.",
   "Write plain text in the user's language: a short title, then numbered steps, one paragraph each, no Markdown, bullets, headings, emojis or brackets.",
 ].join(" ")

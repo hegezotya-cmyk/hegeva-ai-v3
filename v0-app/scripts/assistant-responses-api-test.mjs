@@ -157,8 +157,9 @@ test("Advanced policy stays compact, positive and limits claims to user-stated f
   assert.match(policy, /When asked for a plan or template, give it; never ask back\./)
   assert.match(policy, /Add no prices, offers, percentages, ranges, counts, years, staff or equipment the user did not state/)
   assert.match(policy, /Name no channel, brand, platform or tool the user did not name, not even as examples; say csatorna or eszköz\./)
-  assert.match(policy, /Respect the user's limit: say once, in the user's unit, that the plan fits; add no other time, minutes or split\./)
-  assert.match(policy, /A template is finished text to copy, with no blanks, labels or questions/)
+  assert.match(policy, /State the user's limit once, in the user's unit, and say the plan fits\./)
+  assert.match(policy, /No perc, minutes, hours or split in steps\./)
+  assert.match(policy, /A template is finished text to copy, no blanks, labels or questions/)
   assert.match(policy, /You cannot browse, contact people, edit records or promise results/)
   assert.match(policy, /Write plain text in the user's language: a short title, then numbered steps/)
   assert.match(policy, /no Markdown, bullets, headings, emojis or brackets/)
@@ -222,6 +223,7 @@ test("Advanced answer gate blocks invented amounts, years, counts, time promises
     ["Terv\n\n1. Készíts tervet.\n\nReferencia: 2024.", "ungrounded-year"],
     ["Terv\n\n1. Kérj 5 személyes ajánlást.", "ungrounded-count"],
     ["Terv\n\n1. Készíts listát.\n\nEz a terv pontosan 2 órát igényel.", "unsupported-time-claim"],
+    ["Terv\n\n1. Készíts listát.\n\n2. Szánj rá 30 percet.", "unsupported-time-claim"],
     ["Terv\n\n1. Készíts listát.\n\nKapcsolat:\nTelefon:\nE-mail:", "empty-label"],
     ["Terv\n\n1. Készíts listát.\n\nÁrak:\n2. Tervezés\n3. Kivitelezés", "mixed-numbering"],
     ["Terv\n\n1. Kérj ajánlást az eddigi ügyfeleidtől.", "assumed-history"],
@@ -305,7 +307,7 @@ test("Advanced accepts source-only answers for the two live-test questions", asy
   assert.equal(result.response, answerOne)
   const policy = boundAssistantProviderPayload(advanced, { ...projection, prompt: questionOne }).request.input[0].content
   assert.match(policy, /percentages, ranges/)
-  assert.match(policy, /add no other time, minutes or split/)
+  assert.match(policy, /No perc, minutes, hours or split in steps/)
   assert.match(policy, /Name no channel, brand, platform or tool the user did not name/)
 })
 test("Advanced rejects the 2026-12-28 question-only reply so the 8 credits are not charged", async () => {
