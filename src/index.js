@@ -4343,6 +4343,7 @@ export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {
       let assistantProviderReason = null;
       let assistantProviderIssues = null;
       let assistantProviderIssueExcerpts = null;
+      let assistantProviderAdvisoryIssues = null;
 
       try {
         const user =
@@ -4799,6 +4800,13 @@ QUALITY RULES:
                       unavailable.creditsRefunded = settlement.quotaSettlementState === "refunded" || settlement.creditsRefunded === true;
                       throw unavailable;
                     }
+                    // Advisory notes (a step time box, a suggested range, a
+                    // numbering slip) do not block the answer. Log them so the
+                    // prompt can be tuned without a live 502.
+                    if (Array.isArray(adapted.advisoryIssues) && adapted.advisoryIssues.length) {
+                      assistantProviderAdvisoryIssues = adapted.advisoryIssues;
+                      emitMonitor("assistant_provider", "advisory_issues", { issues: adapted.advisoryIssues });
+                    }
                     return { response: adapted.response };
                   } catch (error) {
                     // The credits are refunded on this path, so the daily and
@@ -4954,6 +4962,7 @@ QUALITY RULES:
           ...(assistantProviderReason ? { providerReason: assistantProviderReason } : {}),
           ...(assistantProviderIssues?.length ? { providerIssues: assistantProviderIssues } : {}),
           ...(assistantProviderIssueExcerpts && Object.keys(assistantProviderIssueExcerpts).length ? { providerIssueExcerpts: assistantProviderIssueExcerpts } : {}),
+          ...(assistantProviderAdvisoryIssues?.length ? { providerAdvisoryIssues: assistantProviderAdvisoryIssues } : {}),
         });
 
         if (!isX20ActionForError) {

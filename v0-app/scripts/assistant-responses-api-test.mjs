@@ -158,7 +158,7 @@ test("Advanced policy stays compact, positive and limits claims to user-stated f
   assert.match(policy, /Add no prices, offers, percentages, ranges, counts, years, staff or equipment the user did not state/)
   assert.match(policy, /Name no channel, brand, platform or tool the user did not name, not even as examples; say csatorna or eszköz\./)
   assert.match(policy, /State the user's limit once, in the user's unit, and say the plan fits\./)
-  assert.match(policy, /No perc, minutes, hours or split in steps\./)
+  assert.doesNotMatch(policy, /No perc, minutes, hours or split in steps/, "plan wording is advisory, not a prompt rule")
   assert.match(policy, /A template is finished text to copy, no blanks, labels or questions/)
   assert.match(policy, /You cannot browse, contact people, edit records or promise results/)
   assert.match(policy, /Write plain text in the user's language: a short title, then numbered steps/)
@@ -307,7 +307,7 @@ test("Advanced accepts source-only answers for the two live-test questions", asy
   assert.equal(result.response, answerOne)
   const policy = boundAssistantProviderPayload(advanced, { ...projection, prompt: questionOne }).request.input[0].content
   assert.match(policy, /percentages, ranges/)
-  assert.match(policy, /No perc, minutes, hours or split in steps/)
+  assert.doesNotMatch(policy, /No perc, minutes, hours or split in steps/)
   assert.match(policy, /Name no channel, brand, platform or tool the user did not name/)
 })
 test("Advanced rejects the 2026-12-28 question-only reply so the 8 credits are not charged", async () => {
@@ -331,13 +331,35 @@ test("Advanced reports bounded trigger excerpts for a rejected answer so Worker 
   const result = await invokeAssistantWorkersAiText(envFor(response), projection, { tier: advanced })
   assert.equal(result.ok, false)
   assert.equal(result.reason, "ungrounded-response")
-  assert.equal(result.issueExcerpts["ungrounded-range"], "20–30")
   assert.equal(result.issueExcerpts["ungrounded-channel"], "Facebookon")
+  assert.equal(result.issueExcerpts["ungrounded-range"], undefined, "an advisory note is not a rejection cause")
   for (const excerpt of Object.values(result.issueExcerpts)) {
     assert.equal(typeof excerpt, "string")
     assert.ok(excerpt.length <= 80)
     assert.equal(excerpt.includes("example.com"), false)
   }
+})
+test("Advanced delivers a plan with a step time box, a suggested range or a numbering slip and reports the note as advisory", async () => {
+  for (const [text, advisory] of [
+    ["Terv\n\n1. Készíts listát.\n\n2. Szánj rá 30 percet.", "unsupported-time-claim"],
+    ["Terv\n\n1. Szűrj le 20–30 címzettet.", "ungrounded-range"],
+    ["Terv\n\n1. Készíts listát.\n\nÁrak:\n2. Tervezés", "mixed-numbering"],
+  ]) {
+    const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text }] }] }
+    const result = await invokeAssistantWorkersAiText(envFor(response), { ...projection, prompt: businessQuestion }, { tier: advanced })
+    assert.equal(result.ok, true, `${advisory} blocked the answer: ${JSON.stringify(result.issues)}`)
+    assert.equal(result.response, text)
+    assert.deepEqual(result.advisoryIssues, [advisory])
+  }
+})
+test("Advanced still blocks an invented fact next to an advisory note", async () => {
+  const text = "Terv\n\n1. Szánj rá 30 percet, és posztolj a Facebookon."
+  const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text }] }] }
+  const result = await invokeAssistantWorkersAiText(envFor(response), { ...projection, prompt: businessQuestion }, { tier: advanced })
+  assert.equal(result.ok, false)
+  assert.equal(result.reason, "ungrounded-response")
+  assert.deepEqual(result.issues, ["ungrounded-channel"])
+  assert.deepEqual(Object.keys(result.issueExcerpts), ["ungrounded-channel"])
 })
 test("Advanced keeps authenticated workspace totals as account facts, not business assumptions", () => {
   const bounded = boundAssistantProviderPayload(advanced, { ...projection, workspaceContext: "customers=2; open_tasks=1" })

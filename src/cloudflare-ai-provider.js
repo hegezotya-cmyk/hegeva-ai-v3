@@ -40,7 +40,7 @@ const ADVANCED_BUSINESS_GUIDANCE = [
   "When asked for a plan or template, give it; never ask back.",
   "Add no prices, offers, percentages, ranges, counts, years, staff or equipment the user did not state.",
   "Name no channel, brand, platform or tool the user did not name, not even as examples; say csatorna or eszköz.",
-  "State the user's limit once, in the user's unit, and say the plan fits. No perc, minutes, hours or split in steps.",
+  "State the user's limit once, in the user's unit, and say the plan fits.",
   "A template is finished text to copy, no blanks, labels or questions.",
   "You cannot browse, contact people, edit records or promise results.",
   "Write plain text in the user's language: a short title, then numbered steps, one paragraph each, no Markdown, bullets, headings, emojis or brackets.",
@@ -452,8 +452,15 @@ export async function invokeAssistantWorkersAiText(env, projection, { tier, sign
         projection.businessContext,
       ].filter(item => typeof item === "string").join("\n")
       const details = findAdvancedUngroundedIssueDetails(normalized, groundingSource)
-      if (details.issues.length) return { ok: false, reason: "ungrounded-response", issues: details.issues, issueExcerpts: details.excerpts, metrics }
-      return { ok: true, response: normalized, metrics }
+      const blockingIssues = details.issues.filter(isAdvancedBlockingIssue)
+      if (blockingIssues.length) {
+        const issueExcerpts = Object.fromEntries(blockingIssues.map(code => [code, details.excerpts[code]]).filter(([, excerpt]) => typeof excerpt === "string"))
+        return { ok: false, reason: "ungrounded-response", issues: blockingIssues, issueExcerpts, metrics }
+      }
+      const advisoryIssues = details.issues.filter(code => !isAdvancedBlockingIssue(code))
+      return advisoryIssues.length
+        ? { ok: true, response: normalized, metrics, advisoryIssues }
+        : { ok: true, response: normalized, metrics }
     }
     const choice = Array.isArray(response?.choices) ? response.choices[0] : null
     const message = choice?.message
@@ -514,10 +521,12 @@ export function normalizeAdvancedAssistantResponse(value) {
     .replace(/\n{3,}/gu, "\n\n")
     .trim()
 }
-// Deterministic quality gate for Advanced answers. It rejects mechanical
+// Deterministic quality gate for Advanced answers. It reports mechanical
 // signs that the answer left the user's facts: unpriced amounts and years,
 // unsourced counts, exact time promises, empty labels and mixed numbering.
-// It never edits the answer and it never calls the model again.
+// It never edits the answer and it never calls the model again. Invented
+// facts and missing deliverables block the answer; plan wording such as a
+// step time box, a suggested range or step numbering is advisory.
 const ADVANCED_NUMBER_WORDS = Object.freeze({
   egy: "1", one: "1", kettő: "2", két: "2", two: "2", három: "3", three: "3",
   négy: "4", four: "4", öt: "5", five: "5", hat: "6", six: "6", hét: "7", seven: "7",
@@ -687,6 +696,22 @@ export function findAdvancedUngroundedIssueDetails(value, source = "") {
 }
 export function findAdvancedUngroundedIssues(value, source = "") {
   return findAdvancedUngroundedIssueDetails(value, source).issues
+}
+// Only an invented fact or a missing deliverable blocks the answer. A prompt
+// cannot reliably remove plan wording such as "30 perc a listára" or a
+// suggested "20–30 címzett", and a 502 leaves the user with nothing.
+const ADVANCED_BLOCKING_ISSUES = new Set([
+  "ungrounded-amount",
+  "ungrounded-percent",
+  "ungrounded-year",
+  "ungrounded-count",
+  "ungrounded-channel",
+  "assumed-history",
+  "empty-label",
+  "question-instead-of-plan",
+])
+export function isAdvancedBlockingIssue(code) {
+  return ADVANCED_BLOCKING_ISSUES.has(code)
 }
 function completedResponsesText(response) {
   if (response?.status !== "completed" || response.error || response.incomplete_details || !Array.isArray(response.output)) return null
