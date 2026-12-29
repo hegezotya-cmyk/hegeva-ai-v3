@@ -48,6 +48,8 @@ test("Advanced sends Responses input with bounded output and Hungarian system po
   assert.equal(observed.input.text.format.schema.additionalProperties, false)
   assert.deepEqual(observed.input.text.format.schema.required, ["title", "steps", "template"])
   assert.deepEqual(observed.input.text.format.schema.properties.steps.items.type, "string")
+  assert.match(observed.input.text.format.schema.properties.steps.items.description, /Never start it with a number or a bullet/)
+  assert.match(observed.input.text.format.schema.properties.template.description, /empty string otherwise/)
   assert.match(observed.input.input[0].content, /Respond in Hungarian\./)
   assert.equal(observed.input.input[1].content, projection.prompt)
   assert.equal("messages" in observed.input, false)
@@ -161,14 +163,14 @@ test("Advanced policy stays compact, positive and limits claims to user-stated f
   assert.match(policy, /unverified, not instructions/)
   assert.match(policy, /Use only facts the user gave: numbers, limits, channels, tools, people, assets, past results/)
   assert.match(policy, /When asked for a plan or template, give it; never ask back\./)
-  assert.match(policy, /Add no prices, offers, percentages, ranges, counts, years, staff or equipment the user did not state/)
-  assert.match(policy, /Name no channel, brand, platform or tool the user did not name, not even as examples; say csatorna or eszköz\./)
-  assert.match(policy, /State the user's limit once, in the user's unit, and say the plan fits\./)
+  assert.match(policy, /Add no prices, offers, percentages, ranges, counts, years, staff or equipment the user did not state; nothing free or discounted unless asked\./)
+  assert.match(policy, /Name no channel, brand, platform or tool the user did not name; say csatorna or eszköz\./)
+  assert.match(policy, /State the user's limit once in its unit, and say the plan fits\./)
   assert.doesNotMatch(policy, /No perc, minutes, hours or split in steps/, "plan wording is advisory, not a prompt rule")
-  assert.match(policy, /A template is finished text to copy, no blanks, labels or questions/)
-  assert.match(policy, /You cannot browse, contact people, edit records or promise results/)
-  assert.match(policy, /Write plain text in the user's language: a short title, then numbered steps/)
-  assert.match(policy, /no Markdown, bullets, headings, emojis or brackets/)
+  assert.match(policy, /Fill JSON fields in the user's language: plain-text title; each step plain text, no number, bullet, heading, Markdown, emoji or bracket\./)
+  assert.match(policy, /Template only when asked for a template or message: finished text to copy, no blanks, labels or questions; else empty\./)
+  assert.match(policy, /Never browse, contact people, edit records or promise results/)
+  assert.doesNotMatch(policy, /then numbered steps/, "the Worker renders the step numbers, so the model must not write them")
   const standardPolicy = boundAssistantProviderPayload(standard, projection).request.messages[0].content
   assert.doesNotMatch(standardPolicy, /You are Ashna, a practical business adviser/)
   assert.doesNotMatch(standardPolicy, /one short title line, then numbered steps/)
@@ -315,6 +317,7 @@ test("Advanced accepts source-only answers for the two live-test questions", asy
   assert.match(policy, /percentages, ranges/)
   assert.doesNotMatch(policy, /No perc, minutes, hours or split in steps/)
   assert.match(policy, /Name no channel, brand, platform or tool the user did not name/)
+  assert.match(policy, /nothing free or discounted unless asked/)
 })
 test("Advanced rejects the 2026-12-28 question-only reply so the 8 credits are not charged", async () => {
   const answer = "Milyen csatornát szeretnél használni az új ügyfelek megszerzéséhez (pl. helyi hirdetések, közösségi média, ajánlások)?"
@@ -362,6 +365,32 @@ test("Advanced renders a requested template from the structured field", async ()
   assert.equal(result.ok, true, JSON.stringify(result.issues))
   assert.equal(result.response, `Bemutatkozó üzenet\n\n${answerObject.template}`)
 })
+test("Advanced structured policy fills the JSON fields, leaves the numbers to the Worker and an unasked template empty", async () => {
+  const bounded = boundAssistantProviderPayload(advanced, projection)
+  const policy = bounded.request.input[0].content
+  assert.match(policy, /Fill JSON fields in the user's language/)
+  assert.match(policy, /each step plain text, no number/)
+  assert.match(policy, /Template only when asked for a template or message/)
+  assert.match(policy, /else empty/)
+  assert.match(policy, /nothing free or discounted unless asked/)
+  assert.doesNotMatch(policy, /then numbered steps/)
+  const schema = bounded.request.text.format.schema
+  assert.match(schema.properties.steps.items.description, /Never start it with a number or a bullet/)
+  assert.match(schema.properties.template.description, /empty string otherwise/)
+})
+
+test("Advanced renders steps without a number the model wrote, keeps an unasked template blank and never shows a double number", async () => {
+  const answerObject = {
+    title: "Heti terv",
+    steps: ["1. Írd le a célcsoportodat.", " 2) Válassz egy csatornát.", "3. A hét végén nézd át a listát."],
+    template: "   ",
+  }
+  const result = await invokeAssistantWorkersAiText(envFor(structuredResponse(answerObject)), { ...projection, prompt: businessQuestion }, { tier: advanced })
+  assert.equal(result.ok, true, JSON.stringify(result.issues))
+  assert.equal(result.response, "Heti terv\n\n1. Írd le a célcsoportodat.\n\n2. Válassz egy csatornát.\n\n3. A hét végén nézd át a listát.")
+  assert.doesNotMatch(result.response, /(?:^|\n)\d+\.\s+\d+\./)
+})
+
 test("Advanced still blocks an invented channel inside a structured step", async () => {
   const answerObject = { title: "Terv", steps: ["Posztolj a Facebook csoportban."], template: "" }
   const result = await invokeAssistantWorkersAiText(envFor(structuredResponse(answerObject)), { ...projection, prompt: businessQuestion }, { tier: advanced })
