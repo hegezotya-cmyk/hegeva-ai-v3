@@ -462,19 +462,25 @@ export async function invokeAssistantWorkersAiText(env, projection, { tier, sign
     const metrics = { ...providerUsage, durationMs: Math.max(0, Date.now() - startedAt), reservation: bounded.reservation }
     if (tier.id === "advanced") {
       const text = completedResponsesText(response)
-      let normalized = ""
-      if (text) {
-        const structured = parseAdvancedStructuredAnswer(text)
-        if (structured === undefined) normalized = normalizeAdvancedAssistantResponse(text)
-        else if (structured) normalized = normalizeAdvancedAssistantResponse(renderAdvancedStructuredAnswer(text))
-      }
-      if (!normalized) return { ok: false, reason: "missing-response", metrics }
       const groundingSource = [
         projection.prompt,
         ...(Array.isArray(projection.history) ? projection.history.filter(item => item?.role === "user" && typeof item.content === "string").map(item => item.content) : []),
         projection.workspaceContext,
         projection.businessContext,
       ].filter(item => typeof item === "string").join("\n")
+      const templateRequested = advancedAnswerRequestsTemplate(projection)
+      let normalized = ""
+      if (text) {
+        const structured = parseAdvancedStructuredAnswer(text)
+        if (structured === undefined) normalized = normalizeAdvancedAssistantResponse(text)
+        else if (structured) normalized = normalizeAdvancedAssistantResponse(renderAdvancedStructuredAnswer(text, { includeTemplate: templateRequested }))
+      }
+      if (normalized) {
+        normalized = stripUnrequestedAdvancedTemplate(normalized, templateRequested)
+        normalized = trimAdvancedDuplicateBlocks(normalized)
+        normalized = stripAdvancedUngroundedOffers(normalized, groundingSource)
+      }
+      if (!normalized) return { ok: false, reason: "missing-response", metrics }
       const details = findAdvancedUngroundedIssueDetails(normalized, groundingSource)
       const blockingIssues = details.issues.filter(isAdvancedBlockingIssue)
       if (blockingIssues.length) {
@@ -755,16 +761,81 @@ function parseAdvancedStructuredAnswer(value) {
   if (!Array.isArray(parsed.steps) || parsed.steps.length > ADVANCED_ANSWER_SCHEMA.properties.steps.maxItems || parsed.steps.some(step => typeof step !== "string")) return null
   return parsed
 }
-export function renderAdvancedStructuredAnswer(value) {
+export function renderAdvancedStructuredAnswer(value, { includeTemplate = true } = {}) {
   const parsed = parseAdvancedStructuredAnswer(value)
   if (!parsed) return ""
   const blocks = []
   const title = parsed.title.trim()
   if (title) blocks.push(title)
   parsed.steps.map(step => step.trim().replace(/^\d+[.)]\s+/u, "")).filter(Boolean).forEach((step, index) => blocks.push(`${index + 1}. ${step}`))
-  const template = parsed.template.trim()
+  const template = includeTemplate ? parsed.template.trim() : ""
   if (template) blocks.push(template)
   return blocks.join("\n\n")
+}
+// Deterministic clean-up for Advanced answers: render a template only when the
+// user asked for one, remove an invented free offer and drop a block that
+// repeats text already shown. These rules never edit unrelated sentences and
+// never call the model again.
+const ADVANCED_TEMPLATE_REQUEST = /(?<![\p{L}])(?:sablon\p{L}*|minta\p{L}*|templat\p{L}*|üzenet\p{L}*|szöveg\p{L}*|levél\p{L}*|megfogalmaz\p{L}*|message\p{L}*|template\p{L}*|letter\p{L}*|e-?mail\p{L}*|sms)(?![\p{L}])/iu
+const ADVANCED_TEMPLATE_START = /^[ \t]*(?:(?:tárgy|subject|téma)\s*:|(?:kedves|szia|szervusz|tisztelt|hello|dear)\b)/iu
+const ADVANCED_TEMPLATE_END = /(?:üdvözlettel|köszönettel|regards|sincerely)\b/iu
+export function advancedAnswerRequestsTemplate(projection) {
+  const texts = [
+    projection?.prompt,
+    ...(Array.isArray(projection?.history) ? projection.history.filter(item => item?.role === "user" && typeof item.content === "string").map(item => item.content) : []),
+  ]
+  return texts.some(text => typeof text === "string" && ADVANCED_TEMPLATE_REQUEST.test(text))
+}
+export function stripUnrequestedAdvancedTemplate(text, templateRequested = false) {
+  if (typeof text !== "string" || templateRequested) return text
+  const lines = text.split("\n")
+  for (let index = 1; index < lines.length; index += 1) {
+    if (!ADVANCED_TEMPLATE_START.test(lines[index])) continue
+    const tail = lines.slice(index).join("\n")
+    if (ADVANCED_TEMPLATE_END.test(tail) || /^[ \t]*(?:tárgy|subject)\s*:/imu.test(tail)) return lines.slice(0, index).join("\n").trimEnd()
+  }
+  return text
+}
+const ADVANCED_FREE_OFFER = /(?<![\p{L}])(?:ingyenes|ingyen|díjmentes|térítésmentes|free)\p{L}*/iu
+const advancedBlockKey = block => block.replace(/^[ \t]*\d+[.)][ \t]+/gmu, "").toLocaleLowerCase("hu").replace(/[^\p{L}\p{N}]+/gu, "")
+export function trimAdvancedDuplicateBlocks(text) {
+  if (typeof text !== "string") return ""
+  const blocks = text.split(/\n{2,}/u)
+  const kept = []
+  let seen = ""
+  let changed = false
+  for (const block of blocks) {
+    const key = advancedBlockKey(block)
+    if (key.length >= 30 && seen.includes(key)) { changed = true; continue }
+    kept.push(block)
+    seen += key
+  }
+  return changed ? kept.join("\n\n").trim() : text
+}
+export function stripAdvancedUngroundedOffers(text, source = "") {
+  if (typeof text !== "string" || !text) return text
+  if (ADVANCED_FREE_OFFER.test(source || "") || !ADVANCED_FREE_OFFER.test(text)) return text
+  const stepPattern = /^(\s*)(\d+)([.)]\s+)(.*)$/u
+  const out = []
+  let changed = false
+  let droppedStep = false
+  for (const line of text.split("\n")) {
+    if (!ADVANCED_FREE_OFFER.test(line)) { out.push(line); continue }
+    const step = line.match(stepPattern)
+    const body = step ? step[4] : line
+    const kept = body.trim() ? body.split(/(?<=[.!?…])\s+/u).filter(sentence => !ADVANCED_FREE_OFFER.test(sentence)) : []
+    changed = true
+    if (!kept.length) { droppedStep ||= Boolean(step); continue }
+    out.push(step ? `${step[1]}${step[2]}${step[3]}${kept.join(" ")}` : kept.join(" "))
+  }
+  if (!changed) return text
+  let counter = 0
+  return out.map(line => {
+    const step = droppedStep ? line.match(stepPattern) : null
+    if (!step) return line
+    counter += 1
+    return `${step[1]}${counter}${step[3]}${step[4]}`
+  }).join("\n").replace(/\n{3,}/gu, "\n\n").trim()
 }
 function completedResponsesText(response) {
   if (response?.status !== "completed" || response.error || response.incomplete_details || !Array.isArray(response.output)) return null

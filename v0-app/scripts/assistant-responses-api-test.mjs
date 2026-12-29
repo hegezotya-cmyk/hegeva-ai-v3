@@ -626,3 +626,51 @@ for (const funding of ["monthly", "topup"]) test(`Responses outcomes settle ${fu
     }
   } finally { db.close() }
 })
+
+test("Advanced drops an unasked structured template and keeps a requested one", async () => {
+  const answerObject = {
+    title: "Heti terv",
+    steps: ["Írd le a célcsoportodat.", "A hét végén nézd át a listát."],
+    template: "Kedves! Kertészeti vállalkozás vagyok. Üdvözlettel, Anna",
+  }
+  const unasked = await invokeAssistantWorkersAiText(envFor(structuredResponse(answerObject)), { ...projection, prompt: businessQuestion }, { tier: advanced })
+  assert.equal(unasked.ok, true, JSON.stringify(unasked.issues))
+  assert.equal(unasked.response, "Heti terv\n\n1. Írd le a célcsoportodat.\n\n2. A hét végén nézd át a listát.")
+  const asked = await invokeAssistantWorkersAiText(envFor(structuredResponse(answerObject)), { ...projection, prompt: "A második lépéshez készíts rövid sablont, ami belefér a heti két órába." }, { tier: advanced })
+  assert.equal(asked.ok, true, JSON.stringify(asked.issues))
+  assert.ok(asked.response.endsWith("Üdvözlettel, Anna"))
+})
+test("Advanced trims the duplicated template block from the 2026-12-29 live call 2 answer", async () => {
+  const lines = [
+    "Tárgy: Szép kert, egyedi ajánlat",
+    "Kedves!",
+    "A környékünkben több ügyfél már élvezi a gondozott kertet.",
+    "Érdeklődik? Kérem, válaszoljon erre a levelezésre.",
+    "Köszönettel, –",
+  ]
+  const template = "Tárgy: Szép kert, egyedi ajánlat Kedves! A környékünkben több ügyfél már élvezi a gondozott kertet. Érdeklődik? Kérem, válaszoljon erre a levelezésre. Köszönettel, –"
+  const result = await invokeAssistantWorkersAiText(envFor(structuredResponse({ title: "Bemutató üzenet", steps: lines, template })), { ...projection, prompt: "A második lépéshez készíts rövid sablont, ami belefér a heti két órába." }, { tier: advanced })
+  assert.equal(result.ok, true, JSON.stringify(result.issues))
+  assert.equal(result.response.split("Tárgy:").length - 1, 1, "the template subject must appear once")
+  assert.equal(result.response.split("Kedves!").length - 1, 1, "the template greeting must appear once")
+})
+test("Advanced removes an invented free offer and keeps it when the user stated one", async () => {
+  const answerObject = {
+    title: "Bemutató üzenet",
+    steps: ["Írd le a célcsoportodat.", "Az Ön kertjére ingyenes helyszíni felmérést kínálunk. Kérjen időpontot."],
+    template: "",
+  }
+  const stripped = await invokeAssistantWorkersAiText(envFor(structuredResponse(answerObject)), { ...projection, prompt: "A második lépéshez készíts rövid sablont, ami belefér a heti két órába." }, { tier: advanced })
+  assert.equal(stripped.ok, true, JSON.stringify(stripped.issues))
+  assert.equal(stripped.response, "Bemutató üzenet\n\n1. Írd le a célcsoportodat.\n\n2. Kérjen időpontot.")
+  const stated = await invokeAssistantWorkersAiText(envFor(structuredResponse(answerObject)), { ...projection, prompt: "A második lépéshez készíts rövid sablont. Ingyenes helyszíni felmérést adok." }, { tier: advanced })
+  assert.equal(stated.ok, true, JSON.stringify(stated.issues))
+  assert.ok(stated.response.includes("ingyenes helyszíni felmérést kínálunk"))
+})
+test("Advanced removes an unasked template tail from a plain-text answer", async () => {
+  const text = "Heti terv\n\n1. Írd le a célcsoportodat.\n\nKedves!\n\nKertészeti vállalkozás vagyok.\n\nÜdvözlettel,\nAnna"
+  const response = { ...completed(), output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text }] }] }
+  const result = await invokeAssistantWorkersAiText(envFor(response), { ...projection, prompt: businessQuestion }, { tier: advanced })
+  assert.equal(result.ok, true, JSON.stringify(result.issues))
+  assert.equal(result.response, "Heti terv\n\n1. Írd le a célcsoportodat.")
+})
