@@ -37,7 +37,7 @@ for (const status of [401, 409, 413, 429, 503]) {
   assert(new RegExp(`response\.status === ${status}`).test(assistant), `Assistant must provide status-specific ${status} guidance`)
 }
 assert(/Retry-After/.test(assistant) && /Math\.min\(300/.test(assistant), "Assistant Retry-After handling must be bounded")
-assert(/pendingOperationRef\.current = \{ message: cleanMessage, operationId \}/.test(assistant), "Assistant must preserve the same operation ID after ambiguous failures")
+assert(/pendingOperationRef\.current = pendingRecord\s+writePendingOperation\(pendingRecord\)/.test(assistant), "Assistant must preserve the same operation ID after ambiguous failures")
 assert(/controller\.signal\.aborted/.test(assistant), "Assistant must provide interruption/network recovery guidance")
 
 function streamedRequest(chunks, contentLength) {

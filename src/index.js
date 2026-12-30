@@ -11,7 +11,7 @@ import { createAuthRateLimiter, clientIpKey } from "./auth-rate-limiter.js";
 import { handleAiChatAdmission } from "./ai-chat-admission.js";
 import { assistantRefundedFailureResponse } from "./assistant-timing.js";
 import { isX20RequestId, registerX20Attempt, startX20Action, finishX20Attempt } from "./x20-ledger.js";
-import { readAssistantUsage, startAssistantOperation, finishAssistantOperation } from "./assistant-quota.js";
+import { readAssistantUsage, startAssistantOperation, finishAssistantOperation, saveAssistantOperationResult, assistantOperationStateResponse, isAssistantOperationId } from "./assistant-quota.js";
 import { ASSISTANT_TOPUP_PACKS, readAssistantTopUpBalance, reserveAssistantTopUpCredit, finishAssistantTopUpCredit, grantAssistantTopUpPurchase, reconcileAssistantTopUpFinancialEvent, validateAssistantTopUpCheckoutPayment } from "./assistant-topup.js";
 import { readAssistantCostGuardConfig, reserveAssistantCostGuard, settleAssistantCostGuard } from "./assistant-cost-guard.js";
 import { readAssistantDailyAdmissionConfig, reserveAssistantDailyAdmission, settleAssistantDailyAdmission, releaseAssistantDailyAdmission } from "./assistant-daily-admission.js";
@@ -4316,6 +4316,29 @@ export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {
     // HEGEVA AI CHAT
     // =========================================
 
+    if (url.pathname === "/api/chat/operation") {
+      const noStore = { "Cache-Control": "no-store" };
+      if (request.method !== "GET") {
+        return Response.json({ error: "Method not allowed" }, { status: 405, headers: noStore });
+      }
+      try {
+        const user = await getLoggedInUserFn(request, env, ctx);
+        if (!user) {
+          return Response.json({ error: "Authentication required." }, { status: 401, headers: noStore });
+        }
+        const operationId = url.searchParams.get("operationId") || "";
+        if (!isAssistantOperationId(operationId)) {
+          return Response.json({ error: "A valid Assistant operation is required.", code: "INVALID_ASSISTANT_OPERATION", assistantOperationId: operationId || null }, { status: 400, headers: noStore });
+        }
+        const stateResponse = await assistantOperationStateResponse(env, { operationId, userId: user.id });
+        if (stateResponse) return stateResponse;
+        return Response.json({ error: "Assistant operation not found.", code: "ASSISTANT_OPERATION_NOT_FOUND", assistantOperationId: operationId }, { status: 404, headers: noStore });
+      } catch (error) {
+        logFailure("ai_chat_operation_lookup_failed", error, { phase: "assistant_operation_lookup" });
+        return Response.json({ error: "HEGEVA AI is temporarily unavailable." }, { status: 503, headers: noStore });
+      }
+    }
+
     if (
       url.pathname ===
       "/api/chat"
@@ -4386,6 +4409,13 @@ export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {
               { status: 503 }
             );
           }
+        }
+
+        // A reloaded page can look up the operation it already paid for. Return
+        // its current state or stored answer instead of charging a new one.
+        if (!isX20Action && isAssistantOperationId(body.assistantOperationId)) {
+          const existingOperationResponse = await assistantOperationStateResponse(env, { operationId: body.assistantOperationId, userId: user.id });
+          if (existingOperationResponse) return existingOperationResponse;
         }
 
         assistantPhase = "plan_lookup";
@@ -4875,7 +4905,6 @@ QUALITY RULES:
                     logX20Lifecycle("x20_provider_completed", { actionId: x20Action.actionId, attemptId: x20Attempt.attemptId, attemptNumber: x20Attempt.attemptNumber });
                     logX20Lifecycle("x20_attempt_completed", { actionId: x20Action.actionId, attemptId: x20Attempt.attemptId, attemptNumber: x20Attempt.attemptNumber, status: "succeeded" });
                   }
-                  if (!isX20Action && assistantOperationReserved) await finishAssistantOperation(env, { operationId: assistantOperationId, status: "succeeded" });
                   return providerResult;
                 } catch (error) {
                   if (isX20Action && x20Attempt) {
@@ -4947,6 +4976,14 @@ QUALITY RULES:
           aiResponse =
             fallbackResponses[language] ||
             fallbackResponses.en;
+        }
+
+        if (!isX20Action && assistantOperationReserved && assistantOperationId) {
+          // Store the answer first, then settle the operation, so a reloaded
+          // page can never see a succeeded operation without its answer.
+          const saved = await saveAssistantOperationResult(env, { operationId: assistantOperationId, response: aiResponse });
+          if (!saved.saved) console.error("HEGEVA_ASSISTANT_OPERATION_RESULT_SAVE_FAILED", { reason: saved.reason });
+          await finishAssistantOperation(env, { operationId: assistantOperationId, status: "succeeded" });
         }
 
           return Response.json({

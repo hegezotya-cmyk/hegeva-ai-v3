@@ -32,6 +32,57 @@ type PlanStatus = {
 
 type SupportedLanguage = "en" | "hu" | "de" | "fr" | "es"
 type AssistantTier = "standard" | "advanced"
+type PendingOperation = {
+  message: string
+  operationId: string
+  tier: AssistantTier
+}
+const PENDING_OPERATION_KEY = "hegeva:assistant-pending-operation"
+function readPendingOperation(): PendingOperation | null {
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_OPERATION_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<PendingOperation> | null
+    if (!parsed || typeof parsed.message !== "string" || typeof parsed.operationId !== "string" || !parsed.operationId) return null
+    return { message: parsed.message, operationId: parsed.operationId, tier: parsed.tier === "advanced" ? "advanced" : "standard" }
+  } catch {
+    return null
+  }
+}
+function writePendingOperation(pending: PendingOperation) {
+  try {
+    window.sessionStorage.setItem(PENDING_OPERATION_KEY, JSON.stringify(pending))
+  } catch {
+    // Pending state stays in memory when session storage is unavailable.
+  }
+}
+function removePendingOperation() {
+  try {
+    window.sessionStorage.removeItem(PENDING_OPERATION_KEY)
+  } catch {}
+}
+const refundCopy: Record<SupportedLanguage, { timeout: string; failure: string }> = {
+  en: {
+    timeout: "The answer took too long. Your reserved credits were returned. You can try again.",
+    failure: "The answer could not be completed. Your reserved credits were returned. You can try again.",
+  },
+  hu: {
+    timeout: "A válasz túl sokáig tartott. A lefoglalt kreditjeidet visszakaptad. Újra próbálkozhatsz.",
+    failure: "A válasz nem készült el teljesen. A lefoglalt kreditjeidet visszakaptad. Újra próbálkozhatsz.",
+  },
+  de: {
+    timeout: "Die Antwort dauerte zu lange. Ihre reservierten Credits wurden zurückgegeben. Sie können es erneut versuchen.",
+    failure: "Die Antwort konnte nicht abgeschlossen werden. Ihre reservierten Credits wurden zurückgegeben. Sie können es erneut versuchen.",
+  },
+  fr: {
+    timeout: "La réponse a pris trop de temps. Vos crédits réservés ont été restitués. Vous pouvez réessayer.",
+    failure: "La réponse n’a pas pu être terminée. Vos crédits réservés ont été restitués. Vous pouvez réessayer.",
+  },
+  es: {
+    timeout: "La respuesta tardó demasiado. Tus créditos reservados fueron devueltos. Puedes intentarlo de nuevo.",
+    failure: "La respuesta no pudo completarse. Tus créditos reservados fueron devueltos. Puedes intentarlo de nuevo.",
+  },
+}
 type FailureCopy = {
   session: string
   conflict: string
@@ -149,7 +200,8 @@ export function AssistantChat() {
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [hydrated, setHydrated] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
-  const pendingOperationRef = useRef<{ message: string; operationId: string } | null>(null)
+  const pendingOperationRef = useRef<PendingOperation | null>(null)
+  const resumeRef = useRef<{ timer: number | null; token: number }>({ timer: null, token: 0 })
   const aiAvailability = useAiAvailability()
   const advancedEntitled = usage ? ["premium", "pro"].includes(usage.plan.toLowerCase()) : true
   const advancedAvailable = advancedEntitled && aiAvailability.status.advancedAssistantEnabled
@@ -207,6 +259,86 @@ export function AssistantChat() {
     if (session?.user) void loadUsage()
   }, [loadUsage, session?.user])
 
+  const stopResume = useCallback(() => {
+    if (resumeRef.current.timer !== null) window.clearTimeout(resumeRef.current.timer)
+    resumeRef.current.timer = null
+    resumeRef.current.token += 1
+  }, [])
+
+  const clearPendingOperationState = useCallback(() => {
+    pendingOperationRef.current = null
+    removePendingOperation()
+    stopResume()
+  }, [stopResume])
+
+  // Ask the server for the state of an operation this page already started and
+  // paid for. The answer is shown once, without sending or charging again.
+  const startResume = useCallback((pending: PendingOperation) => {
+    if (resumeRef.current.timer !== null) window.clearTimeout(resumeRef.current.timer)
+    const token = resumeRef.current.token + 1
+    resumeRef.current = { timer: null, token }
+    const deadline = Date.now() + assistantClientTimeout(pending.tier) + 15_000
+    const schedule = (delay: number) => {
+      if (Date.now() < deadline && resumeRef.current.token === token) {
+        resumeRef.current.timer = window.setTimeout(() => void poll(), delay)
+      }
+    }
+    const poll = async () => {
+      try {
+        const response = await fetch(`/api/chat/operation?operationId=${encodeURIComponent(pending.operationId)}`, { credentials: "include" })
+        const data = await response.json().catch(() => null)
+        if (resumeRef.current.token !== token) return
+        if (response.status === 202 || data?.state === "pending") {
+          schedule(1000)
+          return
+        }
+        const answer = typeof data?.response === "string" ? data.response.trim() : ""
+        if (response.ok && answer) {
+          setMessages((current) => [
+            ...current,
+            { role: "assistant", content: answer } as ChatMessage,
+          ].slice(-100))
+          clearPendingOperationState()
+          await loadUsage()
+          return
+        }
+        if (confirmedAssistantRefund(response.status, data)) {
+          clearPendingOperationState()
+          await loadUsage()
+          setError(confirmedAssistantTimeout(response.status, data) ? refundCopy[locale].timeout : refundCopy[locale].failure)
+          return
+        }
+        if (response.status >= 500) {
+          schedule(1500)
+          return
+        }
+        if (!response.ok) {
+          clearPendingOperationState()
+          setError(response.status === 401 ? failureCopy[locale].session : failureCopy[locale].conflict)
+          return
+        }
+        schedule(1000)
+      } catch {
+        schedule(1500)
+      }
+    }
+    void poll()
+  }, [clearPendingOperationState, loadUsage, locale])
+
+  const historyLoaded = syncState !== "checking"
+  useEffect(() => {
+    // Wait for the saved conversation to load first, so a restored answer is
+    // appended to the real history and not replaced by the cloud copy.
+    if (!historyLoaded) return
+    const pending = readPendingOperation()
+    if (!pending) return
+    pendingOperationRef.current = pending
+    startResume(pending)
+    return () => {
+      stopResume()
+    }
+  }, [historyLoaded, startResume, stopResume])
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
   }, [messages, sending])
@@ -237,13 +369,25 @@ export function AssistantChat() {
     setError("")
     setSending(true)
     setMessage("")
-    setMessages((current) => [
-      ...current,
-      { role: "user", content: cleanMessage } as ChatMessage,
-    ].slice(-100))
 
     const pending = pendingOperationRef.current
-    const operationId = pending?.message === cleanMessage
+    const isPendingResend = pending?.message === cleanMessage
+    if (isPendingResend) {
+      // The question of the pending operation is already in the history.
+      // Add it only when the history does not end with it.
+      setMessages((current) => {
+        const last = current[current.length - 1]
+        if (last && last.role === "user" && last.content === cleanMessage) return current
+        return [...current, { role: "user", content: cleanMessage } as ChatMessage].slice(-100)
+      })
+    } else {
+      setMessages((current) => [
+        ...current,
+        { role: "user", content: cleanMessage } as ChatMessage,
+      ].slice(-100))
+    }
+
+    const operationId = isPendingResend
       ? pending.operationId
       : globalThis.crypto?.randomUUID?.()
     if (!operationId) {
@@ -251,6 +395,11 @@ export function AssistantChat() {
       setSending(false)
       return
     }
+
+    const pendingRecord: PendingOperation = { message: cleanMessage, operationId, tier }
+    pendingOperationRef.current = pendingRecord
+    writePendingOperation(pendingRecord)
+    stopResume()
 
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), assistantClientTimeout(tier))
@@ -278,26 +427,17 @@ export function AssistantChat() {
 
       const data = await response.json().catch(() => null)
 
+      if (response.status === 202 && data?.state === "pending") {
+        startResume(pendingRecord)
+        return
+      }
+
       if (!response.ok) {
         const copy = failureCopy[locale]
         if (confirmedAssistantRefund(response.status, data)) {
           clearPendingOnError = true
           await loadUsage()
-          const timeoutCopy = {
-            en: "The answer took too long. Your reserved credits were returned. You can try again.",
-            hu: "A válasz túl sokáig tartott. A lefoglalt kreditjeidet visszakaptad. Újra próbálkozhatsz.",
-            de: "Die Antwort dauerte zu lange. Ihre reservierten Credits wurden zurückgegeben. Sie können es erneut versuchen.",
-            fr: "La réponse a pris trop de temps. Vos crédits réservés ont été restitués. Vous pouvez réessayer.",
-            es: "La respuesta tardó demasiado. Tus créditos reservados fueron devueltos. Puedes intentarlo de nuevo.",
-          }
-          const failureCopy = {
-            en: "The answer could not be completed. Your reserved credits were returned. You can try again.",
-            hu: "A válasz nem készült el teljesen. A lefoglalt kreditjeidet visszakaptad. Újra próbálkozhatsz.",
-            de: "Die Antwort konnte nicht abgeschlossen werden. Ihre reservierten Credits wurden zurückgegeben. Sie können es erneut versuchen.",
-            fr: "La réponse n’a pas pu être terminée. Vos crédits réservés ont été restitués. Vous pouvez réessayer.",
-            es: "La respuesta no pudo completarse. Tus créditos reservados fueron devueltos. Puedes intentarlo de nuevo.",
-          }
-          throw new Error(confirmedAssistantTimeout(response.status, data) ? timeoutCopy[locale] : failureCopy[locale])
+          throw new Error(confirmedAssistantTimeout(response.status, data) ? refundCopy[locale].timeout : refundCopy[locale].failure)
         }
         if (response.status === 401) {
           clearPendingOnError = true
@@ -345,17 +485,16 @@ export function AssistantChat() {
         ...current,
         { role: "assistant", content: answer } as ChatMessage,
       ].slice(-100))
-      pendingOperationRef.current = null
+      clearPendingOperationState()
       await loadUsage()
     } catch (requestError) {
       const copy = failureCopy[locale]
-      if (!responseStatus) {
-        pendingOperationRef.current = { message: cleanMessage, operationId }
-      } else if (clearPendingOnError) {
-        pendingOperationRef.current = null
+      if (clearPendingOnError) {
+        clearPendingOperationState()
       } else {
-        // Keep the same operation ID for ambiguous server/rate-limit outcomes.
-        pendingOperationRef.current = { message: cleanMessage, operationId }
+        // Keep the same operation ID for ambiguous outcomes and reloads.
+        pendingOperationRef.current = pendingRecord
+        writePendingOperation(pendingRecord)
       }
       setError(
         controller.signal.aborted
