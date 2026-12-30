@@ -4413,7 +4413,7 @@ export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {
 
         // A reloaded page can look up the operation it already paid for. Return
         // its current state or stored answer instead of charging a new one.
-        if (!isX20Action && isAssistantOperationId(body.assistantOperationId)) {
+        if (!isX20Action) {
           const existingOperationResponse = await assistantOperationStateResponse(env, { operationId: body.assistantOperationId, userId: user.id });
           if (existingOperationResponse) return existingOperationResponse;
         }

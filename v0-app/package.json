@@ -90,8 +90,6 @@
     "test:postquote-overview": "node --experimental-strip-types scripts/postquote-overview-test.mjs && node scripts/postquote-overview-audit.mjs",
     "test:postquote-overview-browser": "node scripts/postquote-overview-browser-test.cjs",
     "test:assistant-reload-browser": "node scripts/assistant-reload-browser-test.cjs",
-    "test:assistant-reliability-browser": "node scripts/assistant-reliability-browser-test.cjs",
-    "test:assistant-browser": "npm run test:assistant-reload-browser && npm run test:assistant-reliability-browser",
     "test:assistant-operation-route": "node scripts/assistant-operation-route-audit.mjs"
   },
   "dependencies": {

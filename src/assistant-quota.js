@@ -105,20 +105,20 @@ export async function saveAssistantOperationResult(env, { operationId, response,
 // Returns the current state of an existing operation owned by this user, or
 // null when no active operation with this identity exists. The stored answer is
 // returned only for a succeeded operation and only while it has not expired.
-export async function readAssistantOperation(env, { operationId, userId, now = new Date() }) {
+async function readAssistantOperation(env, { operationId, userId, now = new Date() }) {
   if (!isAssistantOperationId(operationId)) return null
-  const operation = await env.DB.prepare(`SELECT operationId,userId,status,operationExpiresAt FROM assistant_operations WHERE operationId = ?1 AND userId = ?2 LIMIT 1`).bind(operationId, userId).first()
+  const operation = await env.DB.prepare(`SELECT userId,status,operationExpiresAt FROM assistant_operations WHERE operationId = ?1 AND userId = ?2 LIMIT 1`).bind(operationId, userId).first()
   if (!operation) return null
   if (operation.status === "reserved") {
     if (new Date(operation.operationExpiresAt).getTime() <= new Date(now).getTime()) return null
-    return { operationId, userId, state: "pending" }
+    return { state: "pending" }
   }
   if (operation.status === "succeeded") {
     const result = await env.DB.prepare(`SELECT response,expiresAt FROM assistant_operation_results WHERE operationId = ?1 LIMIT 1`).bind(operationId).first()
     const response = result && new Date(result.expiresAt).getTime() > new Date(now).getTime() ? String(result.response) : null
-    return { operationId, userId, state: "succeeded", response }
+    return { state: "succeeded", response }
   }
-  return { operationId, userId, state: operation.status === "timed_out" ? "timed_out" : "failed", creditsRefunded: true }
+  return { state: operation.status === "timed_out" ? "timed_out" : "failed" }
 }
 
 // Builds the canonical response for an existing operation, or null when the

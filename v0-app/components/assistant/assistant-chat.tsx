@@ -274,9 +274,8 @@ export function AssistantChat() {
   // Ask the server for the state of an operation this page already started and
   // paid for. The answer is shown once, without sending or charging again.
   const startResume = useCallback((pending: PendingOperation) => {
-    if (resumeRef.current.timer !== null) window.clearTimeout(resumeRef.current.timer)
-    const token = resumeRef.current.token + 1
-    resumeRef.current = { timer: null, token }
+    stopResume()
+    const token = resumeRef.current.token
     const deadline = Date.now() + assistantClientTimeout(pending.tier) + 15_000
     const schedule = (delay: number) => {
       if (Date.now() < deadline && resumeRef.current.token === token) {
@@ -288,7 +287,7 @@ export function AssistantChat() {
         const response = await fetch(`/api/chat/operation?operationId=${encodeURIComponent(pending.operationId)}`, { credentials: "include" })
         const data = await response.json().catch(() => null)
         if (resumeRef.current.token !== token) return
-        if (response.status === 202 || data?.state === "pending") {
+        if (response.status === 202) {
           schedule(1000)
           return
         }
@@ -323,7 +322,7 @@ export function AssistantChat() {
       }
     }
     void poll()
-  }, [clearPendingOperationState, loadUsage, locale])
+  }, [clearPendingOperationState, loadUsage, locale, stopResume])
 
   const historyLoaded = syncState !== "checking"
   useEffect(() => {
@@ -489,13 +488,8 @@ export function AssistantChat() {
       await loadUsage()
     } catch (requestError) {
       const copy = failureCopy[locale]
-      if (clearPendingOnError) {
-        clearPendingOperationState()
-      } else {
-        // Keep the same operation ID for ambiguous outcomes and reloads.
-        pendingOperationRef.current = pendingRecord
-        writePendingOperation(pendingRecord)
-      }
+      // Ambiguous outcomes keep the pending record that was saved before the request.
+      if (clearPendingOnError) clearPendingOperationState()
       setError(
         controller.signal.aborted
           ? copy.network
