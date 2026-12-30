@@ -21,7 +21,7 @@
     "release:remote-state": "npm run db:migrations:list:remote",
     "stripe:test:lifecycle": "node scripts/stripe-test-lifecycle.mjs",
     "stripe:test:prices": "node scripts/stripe-test-price-reconcile.mjs",
-    "release:check": "npm run worker:check && npm run db:migrations:local && npm run deploy:dry-run && cd v0-app && npm run audit:roadmap && npx tsc --noEmit && npm run build && npm run cf:build",
+    "release:check": "npm run worker:check && npm run db:migrations:local && npm run deploy:dry-run && cd v0-app && npm run audit:roadmap && npm run test:assistant-operation-route && node --import ./scripts/audit-runtime-register.mjs scripts/security-guard-audit.mjs && npx tsc --noEmit && npm run build && npm run cf:build",
     "release:smoke": "node scripts/release-smoke.mjs",
     "v0:build": "npm --prefix v0-app run cf:build"
   },
