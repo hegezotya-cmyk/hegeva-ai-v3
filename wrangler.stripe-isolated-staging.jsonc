@@ -1,0 +1,52 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "hegeva-ai-v3-staging",
+  "main": "src/index-ledger.js",
+  "compatibility_date": "2026-09-02",
+  "compatibility_flags": ["nodejs_compat"],
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "upload_source_maps": true,
+  "workers_dev": true,
+  "keep_vars": true,
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
+  "vars": {
+    "PAYMENT_PROVIDER": "stripe",
+    "PAYMENT_MODE": "test",
+    "HEGEVA_TEST_SCOPE": "isolated",
+    "SENTRY_ENVIRONMENT": "staging",
+    "PUBLIC_APP_URL": "https://hegeva-ai-v3-v0-staging.hegeva-ai-v3-staging.workers.dev",
+    "STRIPE_PREMIUM_PRICE_ID": "price_1U4YwrHH1vUED8ZNhhfKfzNK",
+    "STRIPE_PRO_PRICE_ID": "price_1U4YzOHH1vUED8ZNWbKbl3FH",
+    "STRIPE_TOPUP_SMALL_PRICE_ID": "price_1UTmuVHH1vUED8ZN7kCgySC4",
+    "STRIPE_TOPUP_MEDIUM_PRICE_ID": "price_1UTmv3HH1vUED8ZNHyiZ0A0L",
+    "STRIPE_TOPUP_LARGE_PRICE_ID": "price_1UTmvYHH1vUED8ZNY6tARNgO",
+    "STAGING_SECRETS_CONFIGURED": "confirmed",
+    "AI_ADVANCED_ASSISTANT_CREDIT_COST": "8",
+    "EMAIL_DELIVERY_ENABLED": "disabled",
+    "EMAIL_DELIVERY_TEST_MODE_ENABLED": "enabled",
+    "FINANCIAL_GUARD_ENABLED": "enabled"
+  },
+  "ai": { "binding": "AI" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hegeva-ai-staging-db",
+      "database_id": "9d524f9b-3277-48d0-9fa7-15c5bdc42590",
+      "migrations_dir": "./migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "RATE_LIMITER", "class_name": "UserRateLimiter" }]
+  },
+  "migrations": [{ "tag": "staging-v2-rate-limiter", "new_sqlite_classes": ["UserRateLimiter"] }],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "single-page-application"
+  }
+}

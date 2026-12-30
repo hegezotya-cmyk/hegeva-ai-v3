@@ -1,0 +1,90 @@
+"use client"
+
+import Link from "next/link"
+import { ArrowRight, MessageSquareText } from "lucide-react"
+import { useI18n } from "@/lib/i18n/provider"
+import { buttonVariants } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
+
+const liveHeroCopy = {
+  en: { motto:"RUN THE BUSINESS. NOT THE BUSYWORK.", title:["See what matters.","Take the next step.","Grow with control."], subtitle:"Keep customers, quotes, invoices, follow-ups and today’s priorities in one clear business view.", primary:"Start free", secondary:"See your business in one view", signal:"Built for real business work", signalDetail:"CUSTOMERS · CASHFLOW · PRIORITIES" },
+  hu: { motto:"VEZESD A VÁLLALKOZÁST. NE AZ ADMINISZTRÁCIÓT.", title:["Lásd, mi számít.","Tedd meg a következő lépést.","Növekedj kézben tartva."] , subtitle:"Ügyfelek, ajánlatok, számlák, utánkövetések és a mai prioritások egy tiszta üzleti képben.", primary:"Kezdd ingyen", secondary:"Nézd meg egyben az üzleted", signal:"Valódi üzleti munkára készült", signalDetail:"ÜGYFELEK · PÉNZÜGYEK · PRIORITÁSOK" },
+  de: { motto:"FÜHREN SIE IHR UNTERNEHMEN. NICHT DEN PAPIERKRAM.", title:["Sehen Sie, was zählt.","Gehen Sie den nächsten Schritt.","Wachsen Sie mit Kontrolle."] , subtitle:"Kunden, Angebote, Rechnungen, Nachfassaktionen und heutige Prioritäten in einer klaren Geschäftsansicht.", primary:"Kostenlos starten", secondary:"Ihr Unternehmen auf einen Blick", signal:"Für echte Geschäftsarbeit entwickelt", signalDetail:"KUNDEN · LIQUIDITÄT · PRIORITÄTEN" },
+  fr: { motto:"PILOTEZ L’ENTREPRISE. PAS L’ADMINISTRATIF.", title:["Voyez l’essentiel.","Passez à l’action.","Grandissez en gardant le contrôle."] , subtitle:"Clients, devis, factures, suivis et priorités du jour réunis dans une vue claire de votre entreprise.", primary:"Commencer gratuitement", secondary:"Voir votre entreprise en un regard", signal:"Conçu pour le travail concret", signalDetail:"CLIENTS · TRÉSORERIE · PRIORITÉS" },
+  es: { motto:"DIRIGE EL NEGOCIO. NO EL PAPELEO.", title:["Ve lo importante.","Da el siguiente paso.","Crece con control."] , subtitle:"Clientes, presupuestos, facturas, seguimientos y prioridades de hoy en una visión clara de tu negocio.", primary:"Empieza gratis", secondary:"Ve tu negocio de un vistazo", signal:"Creado para el trabajo real", signalDetail:"CLIENTES · TESORERÍA · PRIORIDADES" },
+} as const
+
+export function Hero() {
+  const { locale } = useI18n()
+  const copy = liveHeroCopy[locale]
+  const conversion = {
+    en: { title: ["Less admin.", "More business."], description: "See which quotes need follow-up, which invoices are overdue and what needs attention next — in one clear workspace.", cta: "See what HEGEVA can do in 60 seconds", workspace: "Create your workspace", pricing: "View pricing" },
+    hu: { title: ["Kevesebb admin.", "Több üzlet."], description: "Lásd, mely ajánlatokra kell utánkövetés, mely számlák jártak le, és mi igényel figyelmet — egyetlen átlátható munkatérben.", cta: "Nézd meg 60 másodperc alatt, mit tud a HEGEVA", workspace: "Hozd létre a munkaterületed", pricing: "Árak megtekintése" },
+    de: { title: ["Weniger Verwaltung.", "Mehr Geschäft."], description: "Sehen Sie, bei welchen Angeboten eine Nachfassung ansteht, welche Rechnungen überfällig sind und was als Nächstes Aufmerksamkeit braucht — in einem klaren Workspace.", cta: "Erleben Sie HEGEVA in 60 Sekunden", workspace: "Arbeitsbereich erstellen", pricing: "Preise ansehen" },
+    fr: { title: ["Moins d’administratif.", "Plus d’activité."], description: "Repérez les devis à relancer, les factures en retard et la prochaine action à mener — dans un espace de travail clair.", cta: "Découvrez HEGEVA en 60 secondes", workspace: "Créer votre espace", pricing: "Voir les prix" },
+    es: { title: ["Menos papeleo.", "Más negocio."], description: "Descubre qué presupuestos necesitan seguimiento, qué facturas están vencidas y cuál es el siguiente paso — en un espacio de trabajo claro.", cta: "Descubre HEGEVA en 60 segundos", workspace: "Crea tu espacio", pricing: "Ver precios" },
+  }[locale]
+
+  return (
+    <section className="cinematic-hero relative isolate overflow-hidden">
+      <div className="hero-artwork-layer" aria-hidden>
+        <picture>
+          <source
+            media="(min-width: 901px)"
+            srcSet="/hegeva-hero-gold-official.png"
+            type="image/png"
+          />
+          <img
+            src="/hegeva-hero-gold-official.png"
+            alt=""
+            width={811}
+            height={490}
+            className="hero-environment absolute"
+          />
+        </picture>
+      </div>
+      <div className="hero-spectrum" aria-hidden />
+      <div className="hero-energy-trail trail-one" aria-hidden />
+      <div className="hero-energy-trail trail-two" aria-hidden />
+      <div className="hero-particles" aria-hidden>{Array.from({length:14},(_,index)=><i key={index}/>)}</div>
+      <div className="hero-layout mx-auto grid min-h-[800px] max-w-[94rem] items-center px-4 pb-40 pt-16 sm:px-6 lg:grid-cols-[minmax(30rem,.82fr)_minmax(34rem,1.18fr)] lg:px-10 lg:pb-44 lg:pt-20">
+        <div className="hero-copy hero-live-copy relative z-10 max-w-3xl py-4">
+          <p className="hero-motto">{copy.motto}</p>
+
+          <h1 className="hero-title mt-6 font-display text-5xl font-semibold leading-[.92] tracking-[-0.065em] text-balance sm:text-6xl lg:text-[5.5rem]">
+            <span className="block text-foreground">{conversion.title[0]}</span>
+            <span className="block hero-title-energy">{conversion.title[1]}</span>
+          </h1>
+
+          <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground text-pretty">
+            {conversion.description}
+          </p>
+
+          <div className="hero-actions mt-8 flex flex-wrap items-center gap-3">
+            <Link href="/challenge" data-acquisition-event="primary_cta_click" data-acquisition-cta="homepage_challenge" className={cn(buttonVariants({ size: "lg" }), "hegeva-primary group h-12 gap-2 px-6 text-sm")}>
+              {conversion.cta}
+              <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+            </Link>
+            <Link
+              href="/login?mode=register"
+              data-acquisition-event="primary_cta_click"
+              data-acquisition-cta="homepage_workspace"
+              className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 gap-2 px-5 text-sm")}
+            >
+              <MessageSquareText className="size-4 text-primary" aria-hidden />
+              {conversion.workspace}
+            </Link>
+            <Link
+              href="/pricing"
+              className={cn(buttonVariants({ variant: "ghost", size: "lg" }), "h-11 px-4 text-sm text-muted-foreground hover:text-foreground")}
+            >
+              {conversion.pricing}
+            </Link>
+          </div>
+
+          <div className="hero-truth-line"><i/><span>{copy.signal}</span><b>{copy.signalDetail}</b></div>
+        </div>
+      </div>
+    </section>
+  )
+}

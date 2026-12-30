@@ -1,5 +1,6 @@
 node_modules/
 .wrangler/
+.sentry-worker-build/
 auth-schema-temp.mjs
 .DS_Store
 *.log
@@ -14,3 +15,6 @@ hegeva-*-polished.zip
 # HEGEVA local development backups
 backups/
 *.before-*
+
+# Local implementation ledgers and review packages
+.superpowers/

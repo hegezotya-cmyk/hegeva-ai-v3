@@ -3,6 +3,19 @@ import { betterAuth } from "better-auth";
 export const HEGEVA_EMAIL_FROM =
   "HEGEVA AI <noreply@hegevaai.co.uk>";
 
+function emailFrom(env) {
+  const configured =
+    typeof env.EMAIL_FROM === "string"
+      ? env.EMAIL_FROM.trim()
+      : "";
+  return configured && configured.length <= 320 && !/[\r\n]/.test(configured)
+    ? configured
+    : HEGEVA_EMAIL_FROM;
+}
+
+export const HEGEVA_EMAIL_VERIFICATION_CALLBACK =
+  "/email-verification?status=verified";
+
 function escapeHtml(value = "") {
   return String(value)
     .replaceAll("&", "&amp;")
@@ -35,7 +48,7 @@ export async function sendResendEmail(
           : {})
       },
       body: JSON.stringify({
-        from: HEGEVA_EMAIL_FROM,
+        from: emailFrom(env),
         to: [to],
         subject,
         html,
@@ -49,44 +62,122 @@ export async function sendResendEmail(
     .catch(() => null);
 
   if (!response.ok) {
-    console.error(
-      "HEGEVA Resend error:",
-      response.status,
-      data
-    );
+    console.error("HEGEVA_PROVIDER_FAILURE", {
+      provider: "resend",
+      operation: "email",
+      reason: "provider_rejected",
+      status: response.status,
+      responseType: typeof data,
+    });
 
-    throw new Error(
-      data?.message ||
-        `Email provider returned HTTP ${response.status}.`
-    );
+    throw new Error("Email provider unavailable.");
   }
 
   return data;
 }
 
-function queueEmail(ctx, promise) {
-  if (ctx?.waitUntil) {
-    ctx.waitUntil(
-      promise.catch((error) =>
-        console.error(
-          "HEGEVA queued email error:",
-          error
-        )
-      )
+function verifiedAuthLink(url, publicAppUrl) {
+  try {
+    const candidate = new URL(url);
+    const expected = new URL(
+      "/api/auth/verify-email",
+      publicAppUrl
     );
-  } else {
-    void promise.catch((error) =>
-      console.error(
-        "HEGEVA email error:",
-        error
-      )
-    );
+
+    if (
+      candidate.origin !== expected.origin ||
+      candidate.pathname !== expected.pathname ||
+      !candidate.searchParams.get("token")
+    ) {
+      return null;
+    }
+
+    return candidate.toString();
+  } catch {
+    return null;
   }
 }
 
+export async function sendEmailVerification(
+  env,
+  { user, url, publicAppUrl }
+) {
+  const verificationUrl =
+    verifiedAuthLink(
+      url,
+      publicAppUrl
+    );
+
+  if (
+    !verificationUrl ||
+    !user ||
+    typeof user.email !== "string"
+  ) {
+    throw new Error("Invalid email verification request.");
+  }
+
+  const safeName =
+    escapeHtml(
+      user.name ||
+        "there"
+    );
+  const safeUrl =
+    escapeHtml(verificationUrl);
+
+  await sendResendEmail(
+    env,
+    {
+      to:
+        user.email,
+
+      subject:
+        "Verify your HEGEVA AI email address",
+
+      text:
+`Hello ${user.name || "there"},
+
+Verify your HEGEVA AI email address by opening this secure link:
+${verificationUrl}
+
+This link expires after one hour. If you did not create this account or request this email, you can ignore it.`,
+
+      html:
+`<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#172033">
+  <h2>Verify your HEGEVA AI email</h2>
+
+  <p>Hello ${safeName},</p>
+
+  <p>
+    Confirm that you control this email address to activate your HEGEVA AI account.
+  </p>
+
+  <p>
+    <a
+      href="${safeUrl}"
+      style="display:inline-block;padding:12px 18px;background:#111827;color:#fff;text-decoration:none;border-radius:8px"
+    >
+      Verify my email
+    </a>
+  </p>
+
+  <p style="font-size:13px;color:#5f6b7a">
+    This link expires after one hour.
+    If you did not create this account or request this email, ignore it.
+  </p>
+</div>`,
+
+      idempotencyKey:
+        `hegeva-email-verification-${crypto.randomUUID()}`
+    }
+  );
+}
+
 export function createAuth(env, request, ctx) {
-  const origin =
-    new URL(request.url).origin;
+  const publicAppUrl =
+    typeof env.PUBLIC_APP_URL === "string" &&
+    env.PUBLIC_APP_URL.startsWith("https://")
+      ? env.PUBLIC_APP_URL.replace(/\/$/, "")
+      : "https://hegevaai.co.uk";
 
   return betterAuth({
     database: env.DB,
@@ -95,7 +186,19 @@ export function createAuth(env, request, ctx) {
       env.BETTER_AUTH_SECRET,
 
     baseURL:
-      origin,
+      publicAppUrl,
+
+    trustedOrigins:
+      publicAppUrl === "https://hegevaai.co.uk"
+        ? [publicAppUrl, "https://www.hegevaai.co.uk"]
+        : [publicAppUrl],
+
+    advanced: {
+      // Authentication is exposed through the same-origin Next.js proxy at
+      // hegevaai.co.uk/api/auth. A host-only secure cookie is both safer and
+      // more reliable than a Domain cookie here (especially after redirects).
+      useSecureCookies: true
+    },
 
     emailAndPassword: {
       enabled: true,
@@ -104,7 +207,9 @@ export function createAuth(env, request, ctx) {
 
       maxPasswordLength: 128,
 
-      autoSignIn: true,
+      autoSignIn: false,
+
+      requireEmailVerification: true,
 
       resetPasswordTokenExpiresIn:
         3600,
@@ -123,17 +228,20 @@ export function createAuth(env, request, ctx) {
           const safeUrl =
             escapeHtml(url);
 
-          const emailPromise =
-            sendResendEmail(
-              env,
-              {
-                to:
-                  user.email,
+          // Password reset is a user-facing delivery action. Await the
+          // provider here so Better Auth can report a real failure instead of
+          // telling the UI an email was sent when Resend is missing or rejects
+          // the request.
+          await sendResendEmail(
+            env,
+            {
+              to:
+                user.email,
 
-                subject:
-                  "Reset your HEGEVA AI password",
+              subject:
+                "Reset your HEGEVA AI password",
 
-                text:
+              text:
 `Hello ${user?.name || "there"},
 
 Use this secure link to reset your HEGEVA AI password:
@@ -141,7 +249,7 @@ ${url}
 
 This link expires after one hour. If you did not request this, you can ignore this email.`,
 
-                html:
+              html:
 `<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#172033">
   <h2>HEGEVA AI password reset</h2>
 
@@ -167,14 +275,27 @@ This link expires after one hour. If you did not request this, you can ignore th
   </p>
 </div>`,
 
-                idempotencyKey:
-                  `hegeva-reset-${crypto.randomUUID()}`
-              }
-            );
+              idempotencyKey:
+                `hegeva-reset-${crypto.randomUUID()}`
+            }
+          );
+        }
+    },
 
-          queueEmail(
-            ctx,
-            emailPromise
+    emailVerification: {
+      sendOnSignUp: true,
+
+      expiresIn: 3600,
+
+      sendVerificationEmail:
+        async ({ user, url }) => {
+          await sendEmailVerification(
+            env,
+            {
+              user,
+              url,
+              publicAppUrl
+            }
           );
         }
     },

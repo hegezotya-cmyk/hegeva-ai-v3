@@ -1,0 +1,142 @@
+name: HEGEVA V0 Build Check
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - v0-rebuild
+    paths:
+      - "v0-app/**"
+      - "src/**"
+      - "migrations/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - "wrangler.jsonc"
+      - "wrangler.staging.jsonc"
+      - ".github/workflows/main.yml"
+      - ".github/workflows/release.yml"
+      - "*.md"
+      - "docs/**"
+      - "v0-app/docs/**"
+  push:
+    branches:
+      - v0-rebuild
+      - x20-studio-wow
+    paths:
+      - "v0-app/**"
+      - "src/**"
+      - "migrations/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - "wrangler.jsonc"
+      - ".github/workflows/main.yml"
+      - ".github/workflows/release.yml"
+      - "*.md"
+      - "docs/**"
+      - "v0-app/docs/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            v0-app/package-lock.json
+
+      - name: Install Worker dependencies
+        run: npm ci
+
+      - name: Worker monitoring and syntax checks
+        run: |
+          npm run worker:check
+          node --check src/index-ledger.js
+          node --check src/index.js
+          node --check src/auth.js
+
+      - name: Staging isolation and Client Portal log privacy
+        run: |
+          node scripts/staging-isolation-audit.mjs
+          node v0-app/scripts/client-portal-log-protection-test.mjs
+
+      - name: Apply D1 migrations locally
+        run: npm run db:migrations:local
+
+      - name: Worker deploy dry run
+        run: npm run deploy:dry-run
+
+      - name: Assistant Responses and credit settlement regressions
+        run: |
+          node v0-app/scripts/assistant-hegeva-identity-audit.mjs
+          node --test v0-app/scripts/assistant-responses-api-test.mjs
+          node --test v0-app/scripts/assistant-timing-test.mjs
+          node v0-app/scripts/durable-rate-limit-audit.mjs
+          node v0-app/scripts/assistant-economics-v1-audit.mjs
+          node v0-app/scripts/assistant-dual-model-cost-boundary-audit.mjs
+
+      - name: Production UI workflow runtime check
+        run: node scripts/production-ui-runtime-test.mjs
+
+      - name: Install V0 dependencies
+        working-directory: v0-app
+        run: npm ci
+
+      - name: X20 runtime stability check
+        working-directory: v0-app
+        run: npm run x20:stability
+
+      - name: Money Today follow-up safety check
+        working-directory: v0-app
+        run: npm run audit:money-today-followup
+
+      - name: Weekly money review safety check
+        working-directory: v0-app
+        run: npm run audit:weekly-money-review
+
+      - name: Owner operating picture safety check
+        working-directory: v0-app
+        run: npm run audit:owner-operating-picture
+
+      - name: Message follow-up audit
+        working-directory: v0-app
+        run: npm run audit:message-follow-up
+
+      - name: External action governance audit
+        working-directory: v0-app
+        run: npm run audit:external-actions
+
+      - name: Customer reengagement checks
+        working-directory: v0-app
+        run: npm run test:customer-reengagement
+
+      - name: Postquote overview checks
+        working-directory: v0-app
+        run: npm run test:postquote-overview
+
+      - name: Growth Engine V2 offline regression gate
+        run: node v0-app/scripts/growth-v2-offline-gate.mjs
+
+      - name: TypeScript check
+        working-directory: v0-app
+        run: npx tsc --noEmit
+
+      - name: Next.js build
+        working-directory: v0-app
+        run: npm run build
+
+      - name: Cloudflare OpenNext build
+        working-directory: v0-app
+        run: npm run cf:build
