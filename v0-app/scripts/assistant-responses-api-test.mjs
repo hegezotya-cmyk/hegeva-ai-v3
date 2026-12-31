@@ -551,7 +551,7 @@ for (const failureKind of ["timeout", "incomplete", "ungrounded", "success"]) te
     } else {
       assert.equal(body.code, failureKind === "timeout" ? "ASSISTANT_TIMEOUT" : "ASSISTANT_REQUEST_FAILED")
       if (failureKind === "ungrounded") {
-        assert.equal(body.error, "Assistant could not complete the answer. Reserved credits were returned.")
+        assert.equal(body.error, "The assistant response could not be verified. Reserved credits were returned.")
         assert.equal(body.reason, "ungrounded-response")
         assert.deepEqual(body.issues, ["ungrounded-amount"])
       }

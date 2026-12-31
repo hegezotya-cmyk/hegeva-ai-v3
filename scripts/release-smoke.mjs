@@ -30,6 +30,7 @@ const checks = [
   { name: "workspace auth guard", path: "/api/workspace", method: "GET", expected: [401] },
   { name: "typed workspace auth guard", path: "/api/workspace/customers", method: "GET", expected: [401] },
   { name: "chat method guard", path: "/api/chat", method: "GET", expected: [405] },
+  { name: "provider reasons auth guard", path: "/api/admin/assistant-provider-reasons", method: "GET", expected: [401, 403] },
   { name: "contact method guard", path: "/api/contact", method: "GET", expected: [405] },
   { name: "billing confirm retired", path: "/api/billing/confirm", method: "POST", expected: [410] },
 ]

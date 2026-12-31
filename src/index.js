@@ -134,12 +134,14 @@ function logFailure(reason, error, metadata = {}) {
   // cannot observe them as uncaught exceptions. Keep Sentry context limited
   // to non-identifying labels; metadata may contain account or provider IDs.
   try {
-    Sentry.captureException(error, {
-      tags: {
-        "hegeva.failure_reason": reason,
-        "hegeva.error_name": safeErrorName(error),
-      },
-    });
+    const tags = {
+      "hegeva.failure_reason": reason,
+      "hegeva.error_name": safeErrorName(error),
+    };
+    if (typeof metadata?.providerReason === "string" && metadata.providerReason.length > 0) {
+      tags["hegeva.provider_reason"] = metadata.providerReason;
+    }
+    Sentry.captureException(error, { tags });
   } catch {
     // Monitoring must never change the application's response behavior.
   }
@@ -2251,6 +2253,204 @@ export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {
 
         return Response.json(
           { error: "Lead inbox temporarily unavailable." },
+          { status: 500 }
+        );
+      }
+    }
+
+    // =========================================
+    // ASSISTANT PROVIDER REASON BREAKDOWN (admin)
+    // =========================================
+    if (url.pathname === "/api/admin/assistant-provider-reasons") {
+      if (request.method !== "GET") {
+        return Response.json(
+          { error: "Method not allowed." },
+          { status: 405 }
+        );
+      }
+
+      try {
+        const user = await getLoggedInUser(request, env, ctx);
+        const adminEmail =
+          typeof env.ADMIN_EMAIL === "string"
+            ? env.ADMIN_EMAIL.trim().toLowerCase()
+            : "";
+
+        if (
+          !user?.email ||
+          !adminEmail ||
+          user.email.trim().toLowerCase() !== adminEmail
+        ) {
+          return Response.json(
+            { error: "Owner access required." },
+            {
+              status: 403,
+              headers: { "Cache-Control": "no-store" }
+            }
+          );
+        }
+
+        const statusFilter = url.searchParams.get("status");
+        const periodFilter = url.searchParams.get("period");
+        const conditions = [];
+        const bindings = [];
+        if (statusFilter) {
+          conditions.push("status = ?" + (bindings.length + 1));
+          bindings.push(statusFilter);
+        }
+        if (periodFilter) {
+          conditions.push("period = ?" + (bindings.length + 1));
+          bindings.push(periodFilter);
+        }
+        const where = conditions.length > 0 ? "WHERE " + conditions.join(" AND ") : "";
+
+        const breakdown = await env.DB
+          .prepare(
+            `SELECT providerReason, status, COUNT(*) AS count FROM assistant_operations ${where} GROUP BY providerReason, status ORDER BY count DESC`
+          )
+          .bind(...bindings)
+          .all();
+
+        const total = await env.DB
+          .prepare(
+            `SELECT COUNT(*) AS total FROM assistant_operations ${where}`
+          )
+          .bind(...bindings)
+          .first();
+
+        const costByReason = await env.DB
+          .prepare(
+            `SELECT providerReason, SUM(creditCost) AS totalCredits, SUM(reserved) AS totalReserved FROM assistant_operations ${where} GROUP BY providerReason ORDER BY totalCredits DESC`
+          )
+          .bind(...bindings)
+          .all();
+
+        return Response.json(
+          {
+            ok: true,
+            total: Number(total?.total || 0),
+            breakdown: Array.isArray(breakdown?.results) ? breakdown.results : [],
+            costByReason: Array.isArray(costByReason?.results) ? costByReason.results : [],
+          },
+          { headers: { "Cache-Control": "no-store" } }
+        );
+      } catch (error) {
+        logFailure("assistant_provider_reason_breakdown_failed", error);
+        return Response.json(
+          { error: "Provider reason breakdown temporarily unavailable." },
+          { status: 500 }
+        );
+      }
+    }
+
+    // =========================================
+    // ASSISTANT PROVIDER REASON TREND (admin)
+    // =========================================
+    if (url.pathname === "/api/admin/assistant-provider-reason-trend") {
+      if (request.method !== "GET") {
+        return Response.json(
+          { error: "Method not allowed." },
+          { status: 405 }
+        );
+      }
+
+      try {
+        const user = await getLoggedInUser(request, env, ctx);
+        const adminEmail =
+          typeof env.ADMIN_EMAIL === "string"
+            ? env.ADMIN_EMAIL.trim().toLowerCase()
+            : "";
+
+        if (
+          !user?.email ||
+          !adminEmail ||
+          user.email.trim().toLowerCase() !== adminEmail
+        ) {
+          return Response.json(
+            { error: "Owner access required." },
+            {
+              status: 403,
+              headers: { "Cache-Control": "no-store" }
+            }
+          );
+        }
+
+        const days = Math.min(90, Math.max(1, Number(url.searchParams.get("days") || 30)));
+        const sinceDate = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+
+        const trend = await env.DB
+          .prepare(
+            `SELECT substr(createdAt, 1, 10) AS day, providerReason, status, COUNT(*) AS count FROM assistant_operations WHERE createdAt >= ?1 GROUP BY day, providerReason, status ORDER BY day ASC`
+          )
+          .bind(sinceDate)
+          .all();
+
+        return Response.json(
+          {
+            ok: true,
+            days,
+            trend: Array.isArray(trend?.results) ? trend.results : [],
+          },
+          { headers: { "Cache-Control": "no-store" } }
+        );
+      } catch (error) {
+        logFailure("assistant_provider_reason_trend_failed", error);
+        return Response.json(
+          { error: "Provider reason trend temporarily unavailable." },
+          { status: 500 }
+        );
+      }
+    }
+
+    // =========================================
+    // ASSISTANT PROVIDER REASON USER IMPACT (admin)
+    // =========================================
+    if (url.pathname === "/api/admin/assistant-provider-reason-users") {
+      if (request.method !== "GET") {
+        return Response.json(
+          { error: "Method not allowed." },
+          { status: 405 }
+        );
+      }
+
+      try {
+        const user = await getLoggedInUser(request, env, ctx);
+        const adminEmail =
+          typeof env.ADMIN_EMAIL === "string"
+            ? env.ADMIN_EMAIL.trim().toLowerCase()
+            : "";
+
+        if (
+          !user?.email ||
+          !adminEmail ||
+          user.email.trim().toLowerCase() !== adminEmail
+        ) {
+          return Response.json(
+            { error: "Owner access required." },
+            {
+              status: 403,
+              headers: { "Cache-Control": "no-store" }
+            }
+          );
+        }
+
+        const users = await env.DB
+          .prepare(
+            `SELECT userId, providerReason, COUNT(*) AS count, MAX(createdAt) AS lastOccurred FROM assistant_operations WHERE providerReason IS NOT NULL GROUP BY userId, providerReason ORDER BY count DESC LIMIT 100`
+          )
+          .all();
+
+        return Response.json(
+          {
+            ok: true,
+            users: Array.isArray(users?.results) ? users.results : [],
+          },
+          { headers: { "Cache-Control": "no-store" } }
+        );
+      } catch (error) {
+        logFailure("assistant_provider_reason_users_failed", error);
+        return Response.json(
+          { error: "Provider reason user impact temporarily unavailable." },
           { status: 500 }
         );
       }
