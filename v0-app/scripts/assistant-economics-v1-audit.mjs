@@ -7,7 +7,7 @@ import { ASSISTANT_TOPUP_PACKS, grantAssistantTopUpPurchase, readAssistantTopUpB
 import { startAssistantOperation, finishAssistantOperation } from "../../src/assistant-quota.js"
 
 const root = path.resolve(import.meta.dirname, "../..")
-const migrations = ["0009_assistant_ai_usage.sql", "0022_assistant_usage_settlement.sql", "0026_assistant_topup_credits.sql", "0028_assistant_topup_purchase_lots.sql", "0030_assistant_weighted_credits.sql"]
+const migrations = ["0009_assistant_ai_usage.sql", "0022_assistant_usage_settlement.sql", "0026_assistant_topup_credits.sql", "0028_assistant_topup_purchase_lots.sql", "0030_assistant_weighted_credits.sql", "0033_assistant_provider_reason.sql"]
   .map((name) => fs.readFileSync(path.join(root, "migrations", name), "utf8")).join("\n")
 
 function adapter(db) {

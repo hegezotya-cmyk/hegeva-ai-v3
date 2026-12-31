@@ -11,7 +11,7 @@ import { createRequestHandler } from "../../src/index.js"
 import { startAssistantOperation, finishAssistantOperation, saveAssistantOperationResult } from "../../src/assistant-quota.js"
 
 const root = new URL("../../", import.meta.url)
-const migrations = ["0009_assistant_ai_usage.sql", "0022_assistant_usage_settlement.sql", "0026_assistant_topup_credits.sql", "0028_assistant_topup_purchase_lots.sql", "0030_assistant_weighted_credits.sql", "0032_assistant_operation_results.sql"]
+const migrations = ["0009_assistant_ai_usage.sql", "0022_assistant_usage_settlement.sql", "0026_assistant_topup_credits.sql", "0028_assistant_topup_purchase_lots.sql", "0030_assistant_weighted_credits.sql", "0032_assistant_operation_results.sql", "0033_assistant_provider_reason.sql"]
   .map((name) => readFileSync(new URL(`migrations/${name}`, root), "utf8"))
 
 const period = new Date().toISOString().slice(0, 7)

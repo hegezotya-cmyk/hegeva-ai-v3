@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "hegeva-ai-v3",
+  "account_id": "11475a766aa7648d8542e0fc1aea571f",
   "main": "src/index-ledger.js",
   "compatibility_date": "2026-09-02",
   "compatibility_flags": ["nodejs_compat"],

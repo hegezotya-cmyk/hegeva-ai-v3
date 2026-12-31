@@ -10,6 +10,7 @@ const settlementMigration = readFileSync(new URL("../../migrations/0022_assistan
 const topUpMigration = readFileSync(new URL("../../migrations/0026_assistant_topup_credits.sql", import.meta.url), "utf8")
 const purchaseLotMigration = readFileSync(new URL("../../migrations/0028_assistant_topup_purchase_lots.sql", import.meta.url), "utf8")
 const weightedCreditMigration = readFileSync(new URL("../../migrations/0030_assistant_weighted_credits.sql", import.meta.url), "utf8")
+const providerReasonMigration = readFileSync(new URL("../../migrations/0033_assistant_provider_reason.sql", import.meta.url), "utf8")
 const productionSource = readFileSync(new URL("../../src/index.js", import.meta.url), "utf8")
 const uuid = () => crypto.randomUUID()
 const period = "2026-08"
@@ -56,6 +57,7 @@ function envFor() {
   db.exec(topUpMigration)
   db.exec(purchaseLotMigration)
   db.exec(weightedCreditMigration)
+  db.exec(providerReasonMigration)
   return { DB, close() { db.close(); rmSync(dir, { recursive: true, force: true }) } }
 }
 

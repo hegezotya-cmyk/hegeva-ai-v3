@@ -512,7 +512,7 @@ test("Staging Advanced resolves the configured eight-credit mode", () => {
 })
 function accounting() {
   const db = new DatabaseSync(":memory:")
-  for (const name of ["0009_assistant_ai_usage.sql", "0022_assistant_usage_settlement.sql", "0026_assistant_topup_credits.sql", "0028_assistant_topup_purchase_lots.sql", "0030_assistant_weighted_credits.sql"]) {
+  for (const name of ["0009_assistant_ai_usage.sql", "0022_assistant_usage_settlement.sql", "0026_assistant_topup_credits.sql", "0028_assistant_topup_purchase_lots.sql", "0030_assistant_weighted_credits.sql", "0033_assistant_provider_reason.sql"]) {
     db.exec(readFileSync(new URL(`../../migrations/${name}`, import.meta.url), "utf8"))
   }
   const DB = {

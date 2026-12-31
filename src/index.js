@@ -4766,7 +4766,7 @@ QUALITY RULES:
                 assistantOperationSettlementAttempted = true;
                 const settlement = creditSource === "topup"
                   ? await finishAssistantTopUpCredit(env, { operationId: assistantOperationId, status: "failed" })
-                  : await finishAssistantOperation(env, { operationId: assistantOperationId, status: "failed", metrics: null, elapsedMs: 0, httpStatus: 503 });
+                  : await finishAssistantOperation(env, { operationId: assistantOperationId, status: "failed", metrics: null, elapsedMs: 0, httpStatus: 503, providerReason: null });
                 return settlement;
               },
               readTopUpBalance: isX20Action ? null : (userId) => readAssistantTopUpBalance(env, userId),
@@ -4801,6 +4801,12 @@ QUALITY RULES:
                       if (!globalSettlement.settled && !globalSettlement.duplicate) throw new Error("HEGEVA_ASSISTANT_COST_GUARD_SETTLEMENT_UNAVAILABLE");
                     }
                     const timedOut = adapted.reason === "timeout";
+                    assistantProviderReason = adapted.ok
+                      ? null
+                      : ([
+                          "provider-disabled", "invalid-projection", "provider-input-too-large",
+                          "missing-response", "ungrounded-response", "timeout", "provider-failure",
+                        ].includes(adapted.reason) ? adapted.reason : "unknown");
                     assistantOperationSettlementAttempted = true;
                     const settlement = assistantCreditSource === "topup"
                       ? await finishAssistantTopUpCredit(env, {
@@ -4813,14 +4819,11 @@ QUALITY RULES:
                           metrics: adapted.metrics,
                           elapsedMs: adapted.metrics?.durationMs ?? Math.max(0, Date.now() - startedAt),
                           httpStatus: adapted.ok ? 200 : 500,
+                          providerReason: adapted.ok ? null : assistantProviderReason,
                         });
                     if (!settlement.settled) throw new Error("HEGEVA_ASSISTANT_SETTLEMENT_UNAVAILABLE");
                     if (!adapted.ok) {
                       assistantPhase = "provider_result_rejected";
-                      assistantProviderReason = [
-                        "provider-disabled", "invalid-projection", "provider-input-too-large",
-                        "missing-response", "ungrounded-response", "timeout", "provider-failure",
-                      ].includes(adapted.reason) ? adapted.reason : "unknown";
                       assistantProviderIssues = Array.isArray(adapted.issues) ? adapted.issues : null;
                       assistantProviderIssueExcerpts = adapted.issueExcerpts && typeof adapted.issueExcerpts === "object" ? adapted.issueExcerpts : null;
                       const unavailable = new Error("Workers AI unavailable");
@@ -4863,6 +4866,7 @@ QUALITY RULES:
                             metrics: adapted?.metrics || null,
                             elapsedMs: adapted?.metrics?.durationMs ?? Math.max(0, Date.now() - startedAt),
                             httpStatus: 500,
+                            providerReason: assistantProviderReason || (timedOut ? "timeout" : "unknown"),
                           });
                       if (!settlement.settled) throw new Error("HEGEVA_ASSISTANT_SETTLEMENT_UNAVAILABLE");
                     }
@@ -4913,7 +4917,7 @@ QUALITY RULES:
                     logX20Lifecycle("x20_provider_failed", { actionId: x20Action.actionId, attemptId: x20Attempt.attemptId, attemptNumber: x20Attempt.attemptNumber, status, errorName: safeErrorName(error) });
                     logX20Lifecycle("x20_attempt_failed", { actionId: x20Action.actionId, attemptId: x20Attempt.attemptId, attemptNumber: x20Attempt.attemptNumber, status, errorName: safeErrorName(error) });
                   }
-                  if (!isX20Action && assistantOperationReserved) await finishAssistantOperation(env, { operationId: assistantOperationId, status: error?.message === "HEGEVA_AI_TIMEOUT" ? "timed_out" : "failed" });
+                  if (!isX20Action && assistantOperationReserved) await finishAssistantOperation(env, { operationId: assistantOperationId, status: error?.message === "HEGEVA_AI_TIMEOUT" ? "timed_out" : "failed", providerReason: error?.message === "HEGEVA_AI_TIMEOUT" ? "timeout" : "unknown" });
                   throw error;
                 } finally {
                   clearTimeout(timeoutId);
@@ -4983,7 +4987,7 @@ QUALITY RULES:
           // page can never see a succeeded operation without its answer.
           const saved = await saveAssistantOperationResult(env, { operationId: assistantOperationId, response: aiResponse });
           if (!saved.saved) console.error("HEGEVA_ASSISTANT_OPERATION_RESULT_SAVE_FAILED", { reason: saved.reason });
-          await finishAssistantOperation(env, { operationId: assistantOperationId, status: "succeeded" });
+          await finishAssistantOperation(env, { operationId: assistantOperationId, status: "succeeded", providerReason: null });
         }
 
           return Response.json({

@@ -42,7 +42,7 @@ export async function startAssistantOperation(env, { operationId, userId, worksp
   const operationExpiresAt = new Date(new Date(now).getTime() + 30 * 60_000).toISOString()
   const purgeAfter = new Date(new Date(now).getTime() + 90 * 24 * 60 * 60_000).toISOString()
   try {
-    const operation = env.DB.prepare(`INSERT INTO assistant_operations (operationId,userId,period,planLimit,creditCost,reserved,status,operationExpiresAt,purgeAfter,createdAt,updatedAt) VALUES (?1,?2,?3,?4,?5,0,'reserved',?6,?7,?8,?8)`).bind(operationId, userId, period, planLimit, creditCost, operationExpiresAt, purgeAfter, createdAt)
+    const operation = env.DB.prepare(`INSERT INTO assistant_operations (operationId,userId,period,planLimit,creditCost,reserved,status,providerReason,operationExpiresAt,purgeAfter,createdAt,updatedAt) VALUES (?1,?2,?3,?4,?5,0,'reserved',NULL,?6,?7,?8,?8)`).bind(operationId, userId, period, planLimit, creditCost, operationExpiresAt, purgeAfter, createdAt)
     const settlement = env.DB.prepare(`INSERT INTO assistant_usage_settlements (operationId,userId,workspaceId,plan,provider,model,elapsedMs,quotaSettlementState,createdAt,updatedAt) VALUES (?1,?2,?3,?4,?5,?6,0,'reserved',?7,?7)`).bind(operationId, userId, workspaceId, plan, provider, model, createdAt)
     await env.DB.batch([operation, settlement])
     return { reserved: true, duplicate: false, operationId, status: "reserved" }
@@ -58,7 +58,7 @@ export async function startAssistantOperation(env, { operationId, userId, worksp
   }
 }
 
-export async function finishAssistantOperation(env, { operationId, status, metrics = null, elapsedMs = metrics?.durationMs ?? 0, httpStatus, now = new Date() }) {
+export async function finishAssistantOperation(env, { operationId, status, metrics = null, elapsedMs = metrics?.durationMs ?? 0, httpStatus, providerReason = null, now = new Date() }) {
   if (!isAssistantOperationId(operationId)) return { settled: false, reason: "invalid_assistant_operation" }
   const settlement = SETTLEMENTS[status]
   if (!settlement) return { settled: false, reason: "invalid_assistant_settlement" }
@@ -66,8 +66,9 @@ export async function finishAssistantOperation(env, { operationId, status, metri
   const elapsed = Number.isSafeInteger(elapsedMs) && elapsedMs >= 0 ? elapsedMs : 0
   const responseStatus = Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? httpStatus : settlement.defaultHttpStatus
   const usage = safeMetrics(metrics)
+  const normalizedProviderReason = typeof providerReason === "string" && providerReason.length > 0 ? providerReason : null
   const results = await env.DB.batch([
-    env.DB.prepare(`UPDATE assistant_operations SET status = ?1, updatedAt = ?2 WHERE operationId = ?3 AND status = 'reserved'`).bind(settlement.operationStatus, updatedAt, operationId),
+    env.DB.prepare(`UPDATE assistant_operations SET status = ?1, providerReason = ?2, updatedAt = ?3 WHERE operationId = ?4 AND status = 'reserved'`).bind(settlement.operationStatus, normalizedProviderReason, updatedAt, operationId),
     env.DB.prepare(`UPDATE assistant_usage_settlements
       SET inputTokens = ?1, outputTokens = ?2, totalTokens = ?3, neuronUsage = ?4,
           elapsedMs = ?5, httpStatus = ?6, outcome = ?7, quotaSettlementState = ?8, updatedAt = ?9
