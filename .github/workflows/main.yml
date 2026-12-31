@@ -110,6 +110,9 @@ jobs:
         working-directory: v0-app
         run: npm run audit:owner-operating-picture
 
+      - name: Business Intelligence audit
+        working-directory: v0-app
+        run: npm run audit:business-intelligence
       - name: Message follow-up audit
         working-directory: v0-app
         run: npm run audit:message-follow-up
