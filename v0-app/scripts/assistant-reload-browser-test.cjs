@@ -10,6 +10,8 @@ const QUESTION = 'Tervezd meg a következő hét teendőit.'
 const QUESTION2 = 'Tervezd meg a következő hónap teendőit.'
 const ANSWER = 'Hétfőn válassz célcsoportot. Kedden készíts ajánlatot. Pénteken értékeld a válaszokat.'
 const ANSWER2 = 'Első héten tervezz. Második héten készíts ajánlatot. Harmadik héten értékeld az eredményt.'
+const QUESTION3 = 'Gyors újratöltés: mennyi 3+5?'
+const ANSWER3 = 'Nyolc.'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 ;(async () => {
   const browser = await chromium.launch({ headless: true })
@@ -22,6 +24,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
     const gates = []
     const workspace = {}
     const workspacePuts = []
+    const historyData = []
     const result = { base }
     await context.route('**/api/**', async (route) => {
       const req = route.request(), url = new URL(req.url()), path = url.pathname
@@ -31,7 +34,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
       if (path === '/api/ai/status') return reply({ providerEnabled: true, globalKillSwitch: false, assistantEnabled: true, advancedAssistantEnabled: true })
       if (path.startsWith('/api/workspace/')) {
         const type = decodeURIComponent(path.slice('/api/workspace/'.length))
-        if (req.method() === 'PUT') { workspacePuts.push(type); const body = req.postDataJSON(); workspace[type] = Array.isArray(body?.data) ? body.data : []; return reply({ ok: true }) }
+        if (req.method() === 'PUT') { workspacePuts.push(type); const body = req.postDataJSON(); workspace[type] = Array.isArray(body?.data) ? body.data : []; if (type === 'assistant_history') historyData.push(workspace[type]); return reply({ ok: true }) }
         return reply({ data: workspace[type] || [] })
       }
       if (path === '/api/chat/operation') {
@@ -56,7 +59,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
         operations.set(id, op)
         await op.gate
         used += 8 // the server settles and charges its credits, also when the browser is gone
-        op.answer = body.message === QUESTION ? ANSWER : ANSWER2
+        op.answer = body.message === QUESTION ? ANSWER : body.message === QUESTION2 ? ANSWER2 : ANSWER3
         op.state = 'succeeded'
         try { await reply({ response: op.answer, assistantOperationId: id }) } catch { /* page reloaded, the answer cannot be delivered to the first request */ }
         return
@@ -143,9 +146,43 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
     const questionCountAfterResend = await page.getByText(QUESTION2, { exact: true }).count()
     result.duplicateCharge = { usage: await modelLine(), charged: used, newOperationId: resendOperationId !== secondOperationId, questionCountAfterResend }
     assert.equal(questionCountAfterResend, 1, 'the resend must not add a second copy of the question, got ' + questionCountAfterResend)
+    // A very fast reload, before the 500 ms debounced history save, must still keep
+    // the pending question in the cloud history, followed by the restored answer.
+    const historyEntriesBeforeFast = historyData.length
+    await message.fill(QUESTION3)
+    await page.getByRole('button', { name: 'Küldés', exact: true }).click()
+    await page.locator('.partner-thinking').waitFor({ timeout: 10000 })
+    for (let i = 0; i < 40 && requests.length < 4; i += 1) await sleep(25)
+    assert.equal(requests.length, 4, 'third chat request sent')
+    await page.waitForFunction((question) => {
+      const raw = sessionStorage.getItem('hegeva:assistant-pending-operation')
+      return !!raw && JSON.parse(raw).message === question
+    }, QUESTION3, { timeout: 10000 })
+    assert.equal(historyData.some((items) => items.some((item) => item.content === QUESTION3)), false, 'the question must not be saved before the fast reload')
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await ready(); await sleep(200)
+    assert.equal(await page.locator('.partner-thinking').count(), 0, 'no stuck thinking state after the fast reload')
+    gates[2]()
+    await page.getByText(ANSWER3).waitFor({ timeout: 10000 })
+    await page.waitForFunction(() => document.querySelector('.partner-state')?.innerText.includes('24/300'), null, { timeout: 10000 })
+    for (let i = 0; i < 60; i += 1) {
+      const entries = historyData.slice(historyEntriesBeforeFast)
+      const latest = entries[entries.length - 1] || []
+      if (latest.length >= 2 && latest[latest.length - 2].content === QUESTION3 && latest[latest.length - 1].content === ANSWER3) break
+      await sleep(100)
+    }
+    const fastReloadHistory = historyData[historyData.length - 1] || []
+    result.fastReload = {
+      usage: await modelLine(),
+      charged: used,
+      questionCount: await page.getByText(QUESTION3, { exact: true }).count(),
+      tail: fastReloadHistory.slice(-2).map((item) => ({ role: item.role, content: item.content })),
+    }
+    assert.equal(result.fastReload.questionCount, 1, 'the question appears once after the fast reload')
+    assert.deepEqual(result.fastReload.tail, [{ role: 'user', content: QUESTION3 }, { role: 'assistant', content: ANSWER3 }], 'cloud history must keep the question before the restored answer')
     console.log('OBSERVATIONS ' + JSON.stringify(result))
-    assert.equal(used, 16, 'NO CREDIT LOSS: two delivered answers cost 8 credits each, got ' + used)
-    assert.equal(requests.length, 3, 'the pending operation must not start a new provider request')
+    assert.equal(used, 24, 'NO CREDIT LOSS: three delivered answers cost 8 credits each, got ' + used)
+    assert.equal(requests.length, 4, 'the pending operation must not start a new provider request')
     console.log('Assistant reload reliability PASS: no stuck thinking state, no lost credits, pending operation identity kept across reload')
   } finally { await browser.close() }
 })().catch((error) => { console.error('Assistant reload reliability FAIL:', error.message); process.exitCode = 1 })

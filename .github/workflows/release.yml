@@ -47,6 +47,24 @@ jobs:
         working-directory: v0-app
         run: npm ci
 
+      - name: Install Playwright Chromium
+        working-directory: v0-app
+        run: npx playwright install --with-deps chromium
+
+      - name: Assistant reload browser regression
+        working-directory: v0-app
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run dev -- -p 3021 > "$RUNNER_TEMP/assistant-dev.log" 2>&1 &
+          DEV_PID=$!
+          trap 'kill "$DEV_PID" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 60); do
+            if curl -sf -o /dev/null http://localhost:3021/assistant; then break; fi
+            sleep 2
+          done
+          TEST_BASE_URL=http://localhost:3021 npm run test:assistant-reload-browser
+
       - name: Release preflight
         run: npm run release:check
 

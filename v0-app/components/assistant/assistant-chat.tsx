@@ -332,6 +332,13 @@ export function AssistantChat() {
     const pending = readPendingOperation()
     if (!pending) return
     pendingOperationRef.current = pending
+    // A very fast reload can stop the debounced history save before the question
+    // reaches the cloud copy. Add the pending question back when it is missing.
+    setMessages((current) => {
+      const last = current[current.length - 1]
+      if (last && last.role === "user" && last.content === pending.message) return current
+      return [...current, { role: "user", content: pending.message } as ChatMessage].slice(-100)
+    })
     startResume(pending)
     return () => {
       stopResume()

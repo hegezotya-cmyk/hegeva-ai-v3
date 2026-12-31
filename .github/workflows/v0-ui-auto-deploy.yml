@@ -2,33 +2,13 @@ name: HEGEVA V0 UI Auto Deploy
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - v0-rebuild
-    paths:
-      - "v0-app/.env.production"
-      - "v0-app/app/**"
-      - "v0-app/components/**"
-      - "v0-app/lib/**"
-      - "v0-app/public/**"
-      - "v0-app/scripts/stage-static-html.mjs"
-      - "v0-app/cloudflare-env.d.ts"
-      - "v0-app/components.json"
-      - "v0-app/middleware.ts"
-      - "v0-app/next.config.mjs"
-      - "v0-app/open-next.config.ts"
-      - "v0-app/package.json"
-      - "v0-app/package-lock.json"
-      - "v0-app/postcss.config.mjs"
-      - "v0-app/tsconfig.json"
-      - "v0-app/wrangler.jsonc"
 
 permissions:
   contents: read
 
 concurrency:
-  group: hegeva-v0-ui-auto-deploy
-  cancel-in-progress: true
+  group: hegeva-cloudflare-release
+  cancel-in-progress: false
 
 jobs:
   verify-and-deploy:
