@@ -1,4 +1,14 @@
-# HEGEVA release status — 22 December 2026
+# HEGEVA release status — 31 December 2026
+
+## 31 December 2026 release audit
+
+- PR #208 is open and ready for review, with all three associated GitHub workflow runs successful. It changes regression coverage and CI only; it does not change product behavior or deploy.
+- PR #144 remains an open draft and is not ready for release.
+- Cloudflare production Worker `hegeva-ai-v3`: version `da2c9cb0`, 100% traffic, deployed 30 December 2026 at 22:56 UTC by Wrangler/API token. The dashboard does not show a linked Git commit.
+- Cloudflare staging Worker `hegeva-ai-v3-staging`: version `0ed39006`, 100% traffic, deployed 29 December 2026 at 14:24 UTC by Wrangler. Its D1 binding is `hegeva-ai-staging-db`.
+- The staging deployment is older than production. The dashboard deployment history does not establish the source commit for either manual deployment, so production/staging source parity remains unverified.
+- Staging and production D1 migration histories differ. This audit did not run migrations, deploy code, change settings, or merge PRs.
+- Next release work: identify the exact production source revision, then run the protected release workflow from `v0-rebuild` with staging verification before any production deployment. D1 remote-state review must precede any migration.
 
 ## 22 December 2026 update
 
