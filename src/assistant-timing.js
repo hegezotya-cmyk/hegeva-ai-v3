@@ -8,7 +8,6 @@ export function assistantTimeoutResponse(error, operationId) {
 }
 
 const PROVIDER_REASON_MESSAGES = {
-  "timeout": "The assistant took too long to respond. Reserved credits were returned.",
   "provider-disabled": "The assistant provider is currently disabled. Reserved credits were returned.",
   "provider-input-too-large": "The request was too large for the assistant. Reserved credits were returned.",
   "missing-response": "The assistant returned an empty response. Reserved credits were returned.",

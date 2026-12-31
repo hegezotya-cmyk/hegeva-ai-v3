@@ -1592,6 +1592,24 @@ async function createStripePortalSession(request, env, user) {
   return { ok: true, status: 200, url: data.url };
 }
 
+async function requireAdmin(request, env, ctx) {
+  const user = await getLoggedInUser(request, env, ctx);
+  const adminEmail =
+    typeof env.ADMIN_EMAIL === "string"
+      ? env.ADMIN_EMAIL.trim().toLowerCase()
+      : "";
+  if (!user?.email || !adminEmail || user.email.trim().toLowerCase() !== adminEmail) {
+    return {
+      ok: false,
+      response: Response.json(
+        { error: "Owner access required." },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      ),
+    };
+  }
+  return { ok: true, user };
+}
+
 export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {}) {
   return {
   async fetch(
@@ -2270,25 +2288,8 @@ export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {
       }
 
       try {
-        const user = await getLoggedInUser(request, env, ctx);
-        const adminEmail =
-          typeof env.ADMIN_EMAIL === "string"
-            ? env.ADMIN_EMAIL.trim().toLowerCase()
-            : "";
-
-        if (
-          !user?.email ||
-          !adminEmail ||
-          user.email.trim().toLowerCase() !== adminEmail
-        ) {
-          return Response.json(
-            { error: "Owner access required." },
-            {
-              status: 403,
-              headers: { "Cache-Control": "no-store" }
-            }
-          );
-        }
+        const admin = await requireAdmin(request, env, ctx);
+        if (!admin.ok) return admin.response;
 
         const statusFilter = url.searchParams.get("status");
         const periodFilter = url.searchParams.get("period");
@@ -2318,19 +2319,11 @@ export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {
           .bind(...bindings)
           .first();
 
-        const costByReason = await env.DB
-          .prepare(
-            `SELECT providerReason, SUM(creditCost) AS totalCredits, SUM(reserved) AS totalReserved FROM assistant_operations ${where} GROUP BY providerReason ORDER BY totalCredits DESC`
-          )
-          .bind(...bindings)
-          .all();
-
         return Response.json(
           {
             ok: true,
             total: Number(total?.total || 0),
             breakdown: Array.isArray(breakdown?.results) ? breakdown.results : [],
-            costByReason: Array.isArray(costByReason?.results) ? costByReason.results : [],
           },
           { headers: { "Cache-Control": "no-store" } }
         );
@@ -2355,27 +2348,11 @@ export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {
       }
 
       try {
-        const user = await getLoggedInUser(request, env, ctx);
-        const adminEmail =
-          typeof env.ADMIN_EMAIL === "string"
-            ? env.ADMIN_EMAIL.trim().toLowerCase()
-            : "";
+        const admin = await requireAdmin(request, env, ctx);
+        if (!admin.ok) return admin.response;
 
-        if (
-          !user?.email ||
-          !adminEmail ||
-          user.email.trim().toLowerCase() !== adminEmail
-        ) {
-          return Response.json(
-            { error: "Owner access required." },
-            {
-              status: 403,
-              headers: { "Cache-Control": "no-store" }
-            }
-          );
-        }
-
-        const days = Math.min(90, Math.max(1, Number(url.searchParams.get("days") || 30)));
+        const rawDays = Number(url.searchParams.get("days"));
+        const days = Number.isFinite(rawDays) ? Math.min(90, Math.max(1, Math.round(rawDays))) : 30;
         const sinceDate = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
 
         const trend = await env.DB
@@ -2402,59 +2379,6 @@ export function createRequestHandler({ getLoggedInUserFn = getLoggedInUser } = {
       }
     }
 
-    // =========================================
-    // ASSISTANT PROVIDER REASON USER IMPACT (admin)
-    // =========================================
-    if (url.pathname === "/api/admin/assistant-provider-reason-users") {
-      if (request.method !== "GET") {
-        return Response.json(
-          { error: "Method not allowed." },
-          { status: 405 }
-        );
-      }
-
-      try {
-        const user = await getLoggedInUser(request, env, ctx);
-        const adminEmail =
-          typeof env.ADMIN_EMAIL === "string"
-            ? env.ADMIN_EMAIL.trim().toLowerCase()
-            : "";
-
-        if (
-          !user?.email ||
-          !adminEmail ||
-          user.email.trim().toLowerCase() !== adminEmail
-        ) {
-          return Response.json(
-            { error: "Owner access required." },
-            {
-              status: 403,
-              headers: { "Cache-Control": "no-store" }
-            }
-          );
-        }
-
-        const users = await env.DB
-          .prepare(
-            `SELECT userId, providerReason, COUNT(*) AS count, MAX(createdAt) AS lastOccurred FROM assistant_operations WHERE providerReason IS NOT NULL GROUP BY userId, providerReason ORDER BY count DESC LIMIT 100`
-          )
-          .all();
-
-        return Response.json(
-          {
-            ok: true,
-            users: Array.isArray(users?.results) ? users.results : [],
-          },
-          { headers: { "Cache-Control": "no-store" } }
-        );
-      } catch (error) {
-        logFailure("assistant_provider_reason_users_failed", error);
-        return Response.json(
-          { error: "Provider reason user impact temporarily unavailable." },
-          { status: 500 }
-        );
-      }
-    }
 
     // =========================================
     // PLAN STATUS
